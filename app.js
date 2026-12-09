@@ -125,7 +125,8 @@
 
     if (!main.spare) {
       const rowData = resolveRowData(main);
-      if (rowData) {
+      // MCBs don't use mech lugs (same rule as ground lugs below).
+      if (rowData && rowData.type !== "MCB") {
         const lug = lookupMechLugs(rowData.at);
         if (!lug) {
           missing += main.qty;
@@ -155,6 +156,7 @@
       if (sel.spare) return;
       const rowData = resolveRowData(sel);
       if (!rowData) return;
+      if (rowData.type === "MCB") return; // MCBs don't use mech lugs
       const lug = lookupMechLugs(rowData.at);
       if (!lug) {
         missing += sel.qty;

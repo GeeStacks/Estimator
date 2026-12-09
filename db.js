@@ -254,6 +254,21 @@
     return changed;
   }
 
+  // 1600A and 2000A rows shipped with 3 parallel lug sets, which is under the
+  // cable capacity those ratings need. Bump only rows still at the old
+  // default of 3, so values edited in Database admin are kept.
+  function healMechLugSets(rows) {
+    let changed = false;
+    rows.forEach((row) => {
+      const at = Number(row.ampere_trip);
+      if ((at === 1600 || at === 2000) && Number(row.sets) === 3) {
+        row.sets = 4;
+        changed = true;
+      }
+    });
+    return changed;
+  }
+
   const LUG_RELATIVE_MMSQ_BY_CAT = {
     "MGL-A6": "10/14MMSQ",
     "MGL-A0": "35/50MMSQ",
@@ -327,7 +342,7 @@
         const seedChanged =
           (name === "constants" && healConstants(seed)) ||
           (name === "box_pricing" && healBoxPricing(seed)) ||
-          (name === "mech_lugs" && healMechLugCatalog(seed)) ||
+          (name === "mech_lugs" && (healMechLugCatalog(seed) | healMechLugSets(seed))) ||
           (name === "lug_dimensions" && healLugRelativeMmsq(seed)) ||
           (name === "clearance" && healClearance(seed)) ||
           (name === "busbars" && normalizeBusbars(seed));
@@ -341,7 +356,7 @@
         const liveChanged =
           (name === "constants" && healConstants(live)) ||
           (name === "box_pricing" && healBoxPricing(live)) ||
-          (name === "mech_lugs" && healMechLugCatalog(live)) ||
+          (name === "mech_lugs" && (healMechLugCatalog(live) | healMechLugSets(live))) ||
           (name === "lug_dimensions" && healLugRelativeMmsq(live)) ||
           (name === "clearance" && healClearance(live)) ||
           (name === "busbars" && normalizeBusbars(live));

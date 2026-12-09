@@ -28,8 +28,8 @@ const SEED_MECH_LUGS = [
   {"item_no":27,"ampere_trip":800,"mech_lugs_size":"250MMSQ","sets":3,"price":400.0},
   {"item_no":28,"ampere_trip":1000,"mech_lugs_size":"300MMSQ","sets":3,"price":450.0},
   {"item_no":29,"ampere_trip":1250,"mech_lugs_size":"350MMSQ","sets":3,"price":500.0},
-  {"item_no":30,"ampere_trip":1600,"mech_lugs_size":"400MMSQ","sets":3,"price":600.0},
-  {"item_no":31,"ampere_trip":2000,"mech_lugs_size":"500MMSQ","sets":3,"price":700.0}
+  {"item_no":30,"ampere_trip":1600,"mech_lugs_size":"400MMSQ","sets":4,"price":600.0},
+  {"item_no":31,"ampere_trip":2000,"mech_lugs_size":"500MMSQ","sets":4,"price":700.0}
 
 ];
 // Live, editable mirror of mech lugs data (kept in sync with the admin DB by db.js).
