@@ -68,6 +68,10 @@
     printFooter = { ...defaultPrintFooter };
   }
 
+  // Printed signature size as a fraction of its original size (1 = full size).
+  // Applied inline so it works even if an older styles.css is still cached.
+  const SIGNATURE_SCALE = 0.2;
+
   function currentSignature() {
     if (printFooter.signatureRemoved) return "";
     return printFooter.signatureImage || DEFAULT_SIGNATURE;
@@ -407,8 +411,17 @@
         el("div", { class: "po-signature-block" }, [
           el("div", { class: "po-signature-label" }, ["PREPARED BY:"]),
         currentSignature()
-          ? el("div", { class: "po-signature-image" }, [
-              el("img", { src: currentSignature(), alt: "Signature", decoding: "sync" }),
+          ? el("div", {
+              class: "po-signature-image",
+              style: "position:relative;z-index:2;display:flex;align-items:flex-end;justify-content:center;" +
+                "width:240px;height:" + (40 * SIGNATURE_SCALE) + "px;margin:4px 0 " + (-10 * SIGNATURE_SCALE) + "px;",
+            }, [
+              el("img", {
+                src: currentSignature(),
+                alt: "Signature",
+                decoding: "sync",
+                style: "display:block;max-width:none;max-height:none;height:auto;width:" + (240 * SIGNATURE_SCALE) + "px;",
+              }),
             ])
           : null,
         el("div", { class: "po-signature-line-wrap" }, [
