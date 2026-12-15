@@ -1236,16 +1236,17 @@ table.po-print-table pre {
 .po-bank-name { color: #0B3F70; font-weight: 700; margin-top: 3px; }
 .po-payment-alt { margin-top: 6px; }
 .po-signature-image {
+  --sig-scale: 0.2; /* signature size as a fraction of the original (1 = full size) */
   position: relative;
   z-index: 2;
   width: 240px;
-  height: 40px;
-  margin: 4px 0 -10px;
+  height: calc(40px * var(--sig-scale));
+  margin: 4px 0 calc(-10px * var(--sig-scale));
   display: flex;
   align-items: flex-end;
   justify-content: center;
 }
-.po-signature-image img { max-width: 100%; max-height: 100%; object-fit: contain; }
+.po-signature-image img { width: calc(100% * var(--sig-scale)); height: auto; }
 .po-signature-preview { display: flex; align-items: center; gap: 12px; margin-top: 6px; }
 .po-signature-preview img { max-height: 48px; max-width: 160px; border: 1px dashed #999; background: #fff; }
 .po-authorization-head {
