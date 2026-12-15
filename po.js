@@ -29,7 +29,7 @@
     printHeader = { ...defaultPrintHeader };
   }
   const defaultPrintFooter = {
-    deliveryAddress: "Iloilo City and Bacolod City",
+    deliveryAddress: "Iloilo City, outside of Iloilo is NOT INCLUDED",
     leadTime: "20–30 days upon receipt of the 50% down payment.",
     paymentTerms: "50% down payment upon confirmation of order. The remaining 50% balance is due prior to delivery.",
     warranty: "The equipment is covered by a one-year warranty, commencing upon delivery and on-site acceptance by the client.",
