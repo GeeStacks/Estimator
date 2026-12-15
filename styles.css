@@ -938,6 +938,7 @@ table.admin-table td.actions { text-align: center; width: 36px; }
 }
 table.po-table { min-width: 900px; }
 table.po-table td, table.po-table th { vertical-align: top; }
+table.po-table th:nth-child(n+3):nth-child(-n+6), table.po-table td.po-unit, table.po-table td.po-cost { text-align: center; }
 .po-item-no { width: 48px; text-align: center; font-family: var(--font-data); }
 .po-description { min-width: 320px; }
 .po-description pre {
@@ -1113,10 +1114,11 @@ table.po-print-table th, table.po-print-table td {
   text-align: left;
 }
 table.po-print-table th { background: #eee; font-weight: 700; }
+table.po-print-table th.po-col-center { text-align: center; }
 table.po-print-table .po-item-no { width: 40px; text-align: center; font-size: 8px; }
 table.po-print-table .po-qty { width: 50px; text-align: center; font-size: 8px; }
-table.po-print-table .po-unit { width: 60px; font-size: 8px; }
-table.po-print-table .po-cost { width: 100px; text-align: right; white-space: nowrap; font-size: 8px; }
+table.po-print-table .po-unit { width: 60px; font-size: 8px; text-align: center; }
+table.po-print-table .po-cost { width: 100px; text-align: center; white-space: nowrap; font-size: 8px; }
 table.po-print-table pre {
   margin: 0;
   white-space: pre-wrap;
@@ -1232,6 +1234,20 @@ table.po-print-table pre {
   line-height: 1.45;
 }
 .po-bank-name { color: #0B3F70; font-weight: 700; margin-top: 3px; }
+.po-payment-alt { margin-top: 6px; }
+.po-signature-image {
+  position: relative;
+  z-index: 2;
+  width: 240px;
+  height: 40px;
+  margin: 4px 0 -10px;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+}
+.po-signature-image img { max-width: 100%; max-height: 100%; object-fit: contain; }
+.po-signature-preview { display: flex; align-items: center; gap: 12px; margin-top: 6px; }
+.po-signature-preview img { max-height: 48px; max-width: 160px; border: 1px dashed #999; background: #fff; }
 .po-authorization-head {
   display: grid;
   grid-template-columns: 1fr 1fr;
