@@ -3,12 +3,10 @@
   let quotations = [];
   let editingId = null;
   let showPreview = false;
-  // Fixed company letterhead shown on the actual printed/exported PO sheet.
-  // Not exposed as an editable field on screen (only project-specific
-  // details below are editable) — but the printout still carries it.
+ 
   const LETTERHEAD = {
     companyName: "CONTROLS ENGINEERING SERVICES",
-    address: "Fuentes St., Iloilo City",
+    address: "Rima-Rizal St.,City Proper, Iloilo City",
     phone: "Phone: 09094125826/09770182397",
     email: "Email: jncontrolsengineeringservices@gmail.com",
   };
@@ -357,7 +355,7 @@
         ]),
         el("div", { class: "po-signature-position" }, [printFooter.preparedTitle]),
         el("div", { class: "po-signature-position" }, [printFooter.preparedCompany]),
-        el("div", { class: "po-signature-label" }, ["APPROVED BY:"]),
+        el("div", { class: "po-signature-label" }, ["RECEIVED BY:"]),
         el("div", { class: "po-signature-line-wrap" }, [
           el("div", { class: "po-signature-line" }, []),
           el("div", { class: "po-signature-name" }, [printFooter.approvedBy || "Name / Signature"]),
