@@ -6,7 +6,7 @@
  
   const LETTERHEAD = {
     companyName: "CONTROLS ENGINEERING SERVICES",
-    address: "Rima-Rizal St.,City Proper, Iloilo City",
+    address: "RIMA-RIZAL ST., CITY PROPER, ILOILO CITY",
     phone: "Phone: 09094125826/09770182397",
     email: "Email: jncontrolsengineeringservices@gmail.com",
   };
@@ -29,14 +29,16 @@
     printHeader = { ...defaultPrintHeader };
   }
   const defaultPrintFooter = {
-    deliveryAddress: "Iloilo City, outside of Iloilo is NOT INCLUDED",
-    leadTime: "20–30 days upon receipt of the 50% down payment.",
+    deliveryAddress: "Free Delivery within Iloilo City, OUTSIDE ILOILO CITY IS NOT INCLUDED",
+    leadTime: "10-12 business days",
     paymentTerms: "50% down payment upon confirmation of order. The remaining 50% balance is due prior to delivery.",
     warranty: "The equipment is covered by a one-year warranty, commencing upon delivery and on-site acceptance by the client.",
-    paymentMethod: "Cash or Bank Deposit",
+    paymentMethod: "Cash, Bank Deposit or GCash",
     bank: "METROBANK",
     accountName: "JN CONTROLS ENGINEERING SERVICES",
     accountNumber: "2993299174728",
+    gcash: "NICO JOHN SEASAT, 09663594449",
+    signatureImage: "",
     preparedBy: "ENGR. NICO JOHN SEASAT",
     preparedTitle: "Manager",
     preparedCompany: "JN CONTROLS ENGINEERING SERVICES",
@@ -49,6 +51,15 @@
     printFooter = savedFooter && typeof savedFooter === "object"
       ? { ...defaultPrintFooter, ...savedFooter }
       : { ...defaultPrintFooter };
+    // Older saved copies still hold the previous default wording; swap those for the new defaults.
+    const OLD_DEFAULTS = {
+      deliveryAddress: ["Iloilo City, outside of Iloilo is NOT INCLUDED"],
+      leadTime: ["20\u201330 days upon receipt of the 50% down payment."],
+      paymentMethod: ["Cash or Bank Deposit"],
+    };
+    Object.entries(OLD_DEFAULTS).forEach(([key, olds]) => {
+      if (olds.includes(printFooter[key])) printFooter[key] = defaultPrintFooter[key];
+    });
   } catch (error) {
     printFooter = { ...defaultPrintFooter };
   }
@@ -151,9 +162,11 @@
     if (branchLines.length) {
       branchLines.forEach((b) => {
         const r = b.rowData;
-        const spareTag = b.sel.spare ? " (SPARE)" : "";
+        // SPACE = empty slot: the ampere trip is left out. SPARE = breaker kept as a spare.
+        const isSpace = !!b.sel.space;
+        const spareTag = isSpace ? " (SPACE)" : b.sel.spare ? " (SPARE)" : "";
         lines.push(
-          b.sel.qty + "EA- " + r.at + "AT, " + r.frame + "AF, " + r.poles + "P, " + r.kaic + "KAIC, " + r.model + " (" + r.type + ")" + spareTag
+          b.sel.qty + "EA- " + (isSpace ? "" : r.at + "AT, ") + r.frame + "AF, " + r.poles + "P, " + r.kaic + "KAIC, " + r.model + " (" + r.type + ")" + spareTag
         );
       });
     } else {
@@ -161,6 +174,38 @@
     }
 
     return lines;
+  }
+
+  // Renders a description block as <pre>, bolding the panel name (first line,
+  // when `boldFirst` is set) and the "MAIN:" / "BRANCHES:" headings.
+  function renderDescription(text, boldFirst) {
+    const lines = String(text || "").split("\n");
+    const children = [];
+    lines.forEach((line, i) => {
+      const isBold = (boldFirst && i === 0) || line === "MAIN:" || line === "BRANCHES:";
+      children.push(isBold ? el("strong", {}, [line]) : line);
+      if (i < lines.length - 1) children.push("\n");
+    });
+    return el("pre", {}, children);
+  }
+
+  // Downscales an uploaded signature so it stays small in localStorage.
+  function readSignatureFile(file, done) {
+    const reader = new FileReader();
+    reader.onload = () => {
+      const img = new Image();
+      img.onload = () => {
+        const scale = Math.min(1, 600 / img.width, 200 / img.height);
+        const canvas = document.createElement("canvas");
+        canvas.width = Math.max(1, Math.round(img.width * scale));
+        canvas.height = Math.max(1, Math.round(img.height * scale));
+        canvas.getContext("2d").drawImage(img, 0, 0, canvas.width, canvas.height);
+        done(canvas.toDataURL("image/png"));
+      };
+      img.onerror = () => window.alert("Could not read that image.");
+      img.src = reader.result;
+    };
+    reader.readAsDataURL(file);
   }
 
   async function refreshQuotations() {
@@ -219,7 +264,7 @@
               el("ul", { class: "po-warn-list" }, q.warnings.map((t) => el("li", {}, [t]))),
             ])
           : null,
-        el("pre", {}, [descriptionBody]),
+        renderDescription(descriptionBody, false),
       ]),
       el("td", { class: "po-qty" }, [
         el("input", {
@@ -247,7 +292,7 @@
     const rows = quotations.map((q, i) =>
       el("tr", {}, [
         el("td", { class: "po-item-no" }, [String(i + 1)]),
-        el("td", { class: "po-description" }, [el("pre", {}, [q.description])]),
+        el("td", { class: "po-description" }, [renderDescription(q.description, true)]),
         el("td", { class: "po-qty" }, [String(q.qty)]),
         el("td", { class: "po-unit" }, [q.unit]),
         el("td", { class: "po-cost mono" }, ["\u20B1" + formatMoney(roundUp(q.unitCost))]),
@@ -306,10 +351,10 @@
           el("tr", {}, [
             el("th", {}, ["ITEM #"]),
             el("th", {}, ["DESCRIPTION"]),
-            el("th", {}, ["QTY"]),
-            el("th", {}, ["UNIT"]),
-            el("th", {}, ["UNIT COST"]),
-            el("th", {}, ["TOTAL COST"]),
+            el("th", { class: "po-col-center" }, ["QTY"]),
+            el("th", { class: "po-col-center" }, ["UNIT"]),
+            el("th", { class: "po-col-center" }, ["UNIT COST"]),
+            el("th", { class: "po-col-center" }, ["TOTAL COST"]),
           ]),
         ]),
         el("tbody", {}, rows.length ? rows : [el("tr", {}, [el("td", { colspan: "6" }, ["No line items."])])]),
@@ -322,7 +367,7 @@
       ]),
       el("table", { class: "po-terms-table" }, [
         el("tbody", {}, [
-          ["Delivery", "Delivery is included within " + printFooter.deliveryAddress + "."],
+          ["Delivery", printFooter.deliveryAddress],
           ["Lead Time", printFooter.leadTime],
           ["Warranty", printFooter.warranty],
           ["Payment Terms", printFooter.paymentTerms],
@@ -334,7 +379,7 @@
       el("div", { class: "po-notes" }, [
         el("div", { class: "po-notes-title" }, ["NOTES:"]),
         el("div", {}, ["THIS OFFER IS GOOD UNTIL " + validityDate.toUpperCase() + "."]),
-        el("div", {}, ["DELIVERY IS INCLUDED WITHIN " + printFooter.deliveryAddress.toUpperCase() + "."]),
+        el("div", {}, [printFooter.deliveryAddress.toUpperCase()]),
       ]),
       el("h2", { class: "po-footer-section-title" }, ["PAYMENT DETAILS"]),
       el("div", { class: "po-payment-details" }, [
@@ -342,6 +387,9 @@
         el("div", { class: "po-bank-name" }, [printFooter.bank]),
         el("div", {}, [el("strong", {}, ["Account Name: "]), printFooter.accountName]),
         el("div", {}, [el("strong", {}, ["Account Number: "]), printFooter.accountNumber]),
+        printFooter.gcash
+          ? el("div", { class: "po-payment-alt" }, [el("strong", {}, ["GCASH: "]), printFooter.gcash])
+          : null,
       ]),
     ];
 
@@ -349,6 +397,11 @@
       el("div", { class: "po-authorization-page" }, [
         el("div", { class: "po-signature-block" }, [
           el("div", { class: "po-signature-label" }, ["PREPARED BY:"]),
+        printFooter.signatureImage
+          ? el("div", { class: "po-signature-image" }, [
+              el("img", { src: printFooter.signatureImage, alt: "Signature" }),
+            ])
+          : null,
         el("div", { class: "po-signature-line-wrap" }, [
           el("div", { class: "po-signature-line" }, []),
           el("div", { class: "po-signature-name" }, [printFooter.preparedBy]),
@@ -485,6 +538,55 @@
         ...[
           ["preparedBy", "Prepared by"],
           ["approvedBy", "Approved by"],
+        ].map(([key, label]) => el("label", { class: "po-print-field-label" }, [
+          label,
+          el("input", {
+            class: "po-print-input",
+            type: "text",
+            value: printFooter[key],
+            oninput: (e) => {
+              printFooter[key] = e.target.value;
+              savePrintFooter();
+            },
+          }),
+        ])),
+        el("div", { class: "po-print-field-label" }, [
+          "Signature (shown above Prepared by)",
+          el("input", {
+            class: "po-print-input",
+            type: "file",
+            accept: "image/*",
+            onchange: (e) => {
+              const file = e.target.files && e.target.files[0];
+              if (!file) return;
+              readSignatureFile(file, (dataUrl) => {
+                printFooter.signatureImage = dataUrl;
+                savePrintFooter();
+                render();
+              });
+            },
+          }),
+          printFooter.signatureImage
+            ? el("div", { class: "po-signature-preview" }, [
+                el("img", { src: printFooter.signatureImage, alt: "Signature preview" }),
+                el("button", {
+                  class: "toolbar-btn",
+                  type: "button",
+                  onclick: () => {
+                    printFooter.signatureImage = "";
+                    savePrintFooter();
+                    render();
+                  },
+                }, ["Remove signature"]),
+              ])
+            : null,
+        ]),
+      ]),
+      el("div", { class: "po-form-section-title" }, ["TERMS"]),
+      el("div", { class: "po-letterhead-editor" }, [
+        ...[
+          ["leadTime", "Lead time"],
+          ["deliveryAddress", "Delivery"],
         ].map(([key, label]) => el("label", { class: "po-print-field-label" }, [
           label,
           el("input", {
