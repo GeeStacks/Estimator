@@ -54,7 +54,7 @@
   }
 
   function savePrintHeader() {
-    const { date, ...persisted } = printHeader; // date is intentionally not persisted
+    const { date, ...persisted } = printHeader; 
     localStorage.setItem("po_print_header", JSON.stringify(persisted));
   }
 
