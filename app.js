@@ -153,7 +153,7 @@
     let missing = 0;
 
     activeBranches().forEach((sel) => {
-      if (sel.spare) return;
+      if (sel.spare || sel.space) return; // spare/space positions carry no lugs
       const rowData = resolveRowData(sel);
       if (!rowData) return;
       if (rowData.type === "MCB") return; // MCBs don't use mech lugs
@@ -201,7 +201,7 @@
     let missing = 0;
 
     function consider(sel) {
-      if (sel.spare) return;
+      if (sel.spare || sel.space) return;
       const rowData = resolveRowData(sel);
       if (!rowData) return;
       if (rowData.type === "MCB") return; // MCBs don't use mech/ground lugs
@@ -244,7 +244,7 @@
     const breakdown = [];
 
     function consider(sel) {
-      if (sel.spare) return;
+      if (sel.spare || sel.space) return;
       const rowData = resolveRowData(sel);
       if (!rowData) return;
       if (rowData.type === "MCB") return; // MCBs don't use mech/ground lugs
@@ -1303,7 +1303,7 @@ function computeSteelSheetAllocation(boxData) {
   }
 
   function emptyRow() {
-    return { brand: "", at: "", poles: "", model: "", qty: 1, spare: false };
+    return { brand: "", at: "", poles: "", model: "", qty: 1, spare: false, space: false };
   }
 
   function filteredRows(sel, excludeField) {
@@ -1547,10 +1547,18 @@ function computeSteelSheetAllocation(boxData) {
       const spareCheckbox = el("input", {
         type: "checkbox",
         checked: sel.spare ? "checked" : undefined,
-        onchange: (e) => onChange({ ...sel, spare: e.target.checked }),
+        onchange: (e) => onChange({ ...sel, spare: e.target.checked, space: e.target.checked ? false : !!sel.space }),
       });
       const spareTd = el("td", { "data-label": "Spare", class: "spare-cell" }, [spareCheckbox]);
       tr.appendChild(spareTd);
+      // SPACE = empty slot reserved on the busbar: no breaker, no mech/ground lugs.
+      const spaceCheckbox = el("input", {
+        type: "checkbox",
+        checked: sel.space ? "checked" : undefined,
+        onchange: (e) => onChange({ ...sel, space: e.target.checked, spare: e.target.checked ? false : !!sel.spare }),
+      });
+      const spaceTd = el("td", { "data-label": "Space", class: "spare-cell" }, [spaceCheckbox]);
+      tr.appendChild(spaceTd);
     }
 
     const qtyInput = el("input", {
@@ -1568,8 +1576,8 @@ function computeSteelSheetAllocation(boxData) {
 
     const priceSpan = el(
       "span",
-      { class: "price-cell " + (rowData ? (sel.spare ? "" : price !== null ? "" : "quote") : "empty") },
-      [rowData ? (sel.spare ? "spare" : price !== null ? formatMoney(subtotal) : "quote") : "—"]
+      { class: "price-cell " + (rowData ? (sel.spare || sel.space ? "" : price !== null ? "" : "quote") : "empty") },
+      [rowData ? (sel.space ? "space" : sel.spare ? "spare" : price !== null ? formatMoney(subtotal) : "quote") : "—"]
     );
     const priceTd = el("td", { class: "price-row", "data-label": "" }, [
       el("span", { class: "mobile-only-label", style: "display:none" }, []),
@@ -2564,12 +2572,12 @@ function computeSteelSheetAllocation(boxData) {
       const rowData = resolveRowData(sel);
       if (!rowData) return;
       circuitCount += sel.qty;
-      if (sel.spare) {
+      if (sel.spare || sel.space) {
         breakerLines.push({
           label, brand: rowData.brand, model: rowData.model, at: rowData.at, poles: rowData.poles,
-          qty: sel.qty, unitPrice: null, lineCost: 0, spare: true,
+          qty: sel.qty, unitPrice: null, lineCost: 0, spare: !!sel.spare, space: !!sel.space,
         });
-        return; // spares occupy busbar space but carry no breaker cost
+        return; // spares/spaces occupy busbar space but carry no breaker cost
       }
       const price = parsePrice(rowData.price);
       if (price === null) {
@@ -2902,6 +2910,7 @@ function computeSteelSheetAllocation(boxData) {
               el("th", {}, ["Poles"]),
               el("th", {}, ["Model"]),
               el("th", { class: "narrow" }, ["Spare"]),
+              el("th", { class: "narrow" }, ["Space"]),
               el("th", { class: "num" }, ["Qty"]),
               el("th", { class: "num" }, ["Price"]),
               el("th", { class: "narrow" }, [""]),
@@ -3277,8 +3286,8 @@ function computeSteelSheetAllocation(boxData) {
           // of repeating "Branch N:" per line.
           function breakerGroup(line) {
             const descriptor = line.brand + " " + line.model + " (" + line.at + "A, " + line.poles + "P)";
-            const unitPriceText = line.spare ? "SPARE" : line.unitPrice === null ? "NO PRICE" : formatMoney(line.unitPrice);
-            const totalText = line.spare ? "SPARE" : line.unitPrice === null ? "NO PRICE" : formatMoney(line.lineCost);
+            const unitPriceText = line.space ? "SPACE" : line.spare ? "SPARE" : line.unitPrice === null ? "NO PRICE" : formatMoney(line.unitPrice);
+            const totalText = line.space ? "SPACE" : line.spare ? "SPARE" : line.unitPrice === null ? "NO PRICE" : formatMoney(line.lineCost);
             return el("div", { class: "receipt-breaker-group" }, [
               el("div", { class: "receipt-breaker-row name-row" }, [
                 el("span", { class: "receipt-breaker-title" }, [descriptor]),
