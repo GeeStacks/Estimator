@@ -408,7 +408,7 @@
           el("div", { class: "po-signature-label" }, ["PREPARED BY:"]),
         currentSignature()
           ? el("div", { class: "po-signature-image" }, [
-              el("img", { src: currentSignature(), alt: "Signature" }),
+              el("img", { src: currentSignature(), alt: "Signature", decoding: "sync" }),
             ])
           : null,
         el("div", { class: "po-signature-line-wrap" }, [
@@ -432,12 +432,26 @@
     }, mainPage.concat(authorizationPage));
   }
 
-  function printPO() {
+  // Waits until every image on the print sheet (e.g. the signature) has loaded and
+  // decoded, so the browser's print preview doesn't snapshot the page without it.
+  function imagesReady() {
+    const imgs = Array.from(root.querySelectorAll(".print-only img"));
+    return Promise.all(imgs.map((img) => {
+      if (img.complete && img.naturalWidth > 0) return Promise.resolve();
+      return new Promise((resolve) => {
+        img.addEventListener("load", resolve, { once: true });
+        img.addEventListener("error", resolve, { once: true });
+      });
+    })).then(() => Promise.all(imgs.map((img) => (img.decode ? img.decode().catch(() => {}) : null))));
+  }
+
+  async function printPO() {
     const originalTitle = document.title;
     document.title = "";
     window.addEventListener("afterprint", () => {
       document.title = originalTitle;
     }, { once: true });
+    await imagesReady();
     window.print();
   }
 
