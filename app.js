@@ -1205,7 +1205,7 @@ function computeSteelSheetAllocation(boxData) {
     const excessBend = CONSTANTS.excess_bend_mm || 0;
     const poles = mainData.poles;
     const ecbClearance = lookupClearance(mainData.at);
-    const ecbLug = panelType === "ECB" && Number(mainData.at) >= 400 && ecbClearance
+    const ecbLug = panelType === "ECB" && Number(mainData.at) >= 315 && ecbClearance
       ? lookupLugDimensionsForAt(mainData.at, ecbClearance)
       : null;
     const ecbBusbarLength = ecbLug ? ecbLug.L * 1.5 * poles * 2 : 0;
@@ -1249,7 +1249,7 @@ function computeSteelSheetAllocation(boxData) {
 
     // bucket busbar cuts by (type, at) — this is about which physical bar
     // stock gets bought/cut, which multiple breaker models can share.
-    // Track the contributing model name(s) per bucket purely for display,
+    // Track the contributing model name(s0) per bucket purely for display,
     // since AT alone can be misleading when a bucket merges a mixed-AT
     // group (shared cut sized off the group's highest AT).
     const buckets = {};
