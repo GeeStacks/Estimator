@@ -46,8 +46,8 @@
     preparedBy: "ENGR. NICO JOHN SEASAT",
     preparedTitle: "Manager",
     preparedCompany: "JN CONTROLS ENGINEERING SERVICES",
-    receivedBy: "",
-    receivedTitle: "",
+    approvedBy: "",
+    approvedTitle: "",
   };
   let printFooter;
   try {
@@ -433,9 +433,9 @@
         el("div", { class: "po-signature-label" }, ["RECEIVED BY:"]),
         el("div", { class: "po-signature-line-wrap" }, [
           el("div", { class: "po-signature-line" }, []),
-          el("div", { class: "po-signature-name" }, [printFooter.receivedBy || "Name / Signature"]),
+          el("div", { class: "po-signature-name" }, [printFooter.approvedBy || ""]),
         ]),
-        el("div", { class: "po-signature-position" }, [printFooter.receivedTitle || "Position"]),
+        el("div", { class: "po-signature-position" }, [printFooter.approvedTitle || "Client"]),
         ]),
       ]),
     ];
@@ -573,7 +573,7 @@
       el("div", { class: "po-letterhead-editor" }, [
         ...[
           ["preparedBy", "Prepared by"],
-          ["receivedBy", "Received by"],
+          ["approvedBy", "Approved by"],
         ].map(([key, label]) => el("label", { class: "po-print-field-label" }, [
           label,
           el("input", {
