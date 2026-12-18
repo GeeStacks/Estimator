@@ -1166,6 +1166,13 @@ function computeSteelSheetAllocation(boxData) {
     };
   }
 
+  // Lug run: busbar extensions that carry the main breaker's larger or double
+  // lugs. Length = lug L x 1.5 x poles x sides. ECB, ATS and MTS extend both the
+  // line and load side (x2). An MDP only extends the line side (x1), because its
+  // load side already runs into the branch busbar.
+  const LUG_RUN_MIN_AT = 315;
+  const LUG_RUN_SIDES = { "ECB": 2, "ATS/ATS MDP": 2, "MTS/ MTS MDP": 2, "MDP": 1 };
+
   function branchHorizontalLength(poles) {
     const map = { 1: 180, 2: 230, 3: 250 };
     return map[poles] || 250;
@@ -1204,24 +1211,22 @@ function computeSteelSheetAllocation(boxData) {
     const mainBend = CONSTANTS.main_bend_mm || 0;
     const excessBend = CONSTANTS.excess_bend_mm || 0;
     const poles = mainData.poles;
-    const ecbClearance = lookupClearance(mainData.at);
-    const ecbLug = panelType === "ECB" && Number(mainData.at) >= 315 && ecbClearance
-      ? lookupLugDimensionsForAt(mainData.at, ecbClearance)
-      : null;
-    const ecbBusbarLength = ecbLug ? ecbLug.L * 1.5 * poles * 2 : 0;
-    if (ecbBusbarLength) {
-      sumLengths = ecbBusbarLength;
-      breakdown = [{ label: "ECB lug run", totalLength: ecbBusbarLength }];
-    }
+    const lugSides = LUG_RUN_SIDES[panelType] || 0;
+    const lugRunApplies = lugSides > 0 && Number(mainData.at) >= LUG_RUN_MIN_AT;
+    const lugDims = lugRunApplies ? lookupLugDimensionsForAt(mainData.at, lookupClearance(mainData.at)) : null;
+    const lugRunLength = lugDims ? Number(lugDims.L) * 1.5 * poles * lugSides : 0;
+    const lugRunMissing = lugRunApplies && !lugDims;
     // Bends belong to the main feed connecting to the branch busbar, so
     // they only apply once there's actually a branch busbar to bend
     // toward. With no branches selected, there's nothing to bend to.
     const hasBranches = groups.length > 0;
     // Cut lengths + both bend allowances are summed FIRST, then that
     // combined length is multiplied by pole count (each pole needs its
-    // own full run).
+    // own full run). The lug run already includes its own pole count, so it
+    // is added afterwards.
     const preMultiply = sumLengths + (hasBranches ? mainBend + excessBend : 0);
-    const totalLength = ecbBusbarLength ? ecbBusbarLength : preMultiply * poles;
+    const polesLength = preMultiply * poles;
+    const totalLength = polesLength + lugRunLength;
 
     const BAR_LENGTH = 6000;
     const pctOfBar = totalLength / BAR_LENGTH;
@@ -1234,7 +1239,8 @@ function computeSteelSheetAllocation(boxData) {
 
     return {
       poles, sumLengths, mainBend, excessBend, preMultiply, totalLength, breakdown, hasBranches,
-      ecbBusbarLength,
+      polesLength, lugRunLength, lugSides, lugRunL: lugDims ? Number(lugDims.L) : null, lugRunMissing,
+      ecbBusbarLength: lugRunLength,
       pctOfBar, busbarPrice, busbarNeeded: busbar ? busbar.needed : null,
       cost, surcharge, exceedsTable: !busbar,
     };
@@ -1249,7 +1255,7 @@ function computeSteelSheetAllocation(boxData) {
 
     // bucket busbar cuts by (type, at) — this is about which physical bar
     // stock gets bought/cut, which multiple breaker models can share.
-    // Track the contributing model name(s0) per bucket purely for display,
+    // Track the contributing model name(s) per bucket purely for display,
     // since AT alone can be misleading when a bucket merges a mixed-AT
     // group (shared cut sized off the group's highest AT).
     const buckets = {};
@@ -1645,10 +1651,27 @@ function computeSteelSheetAllocation(boxData) {
               el("div", { class: "busbar-empty" }, ["No branches selected \u2014 bend allowance not applied."]),
             ])
       ),
-      el("div", { class: "busbar-total" }, [
-        el("span", {}, ["\u00d7 " + data.poles + " poles"]),
-        el("span", { class: "mono" }, [Math.round(data.totalLength) + "mm total"]),
-      ]),
+      data.lugRunLength
+        ? el("div", {}, [
+            data.polesLength > 0
+              ? el("div", { class: "busbar-line" }, [
+                  el("span", {}, ["\u00d7 " + data.poles + " poles"]),
+                  el("span", { class: "mono" }, [Math.round(data.polesLength) + "mm"]),
+                ])
+              : null,
+            el("div", { class: "busbar-line" }, [
+              el("span", {}, ["Lug run (" + data.lugRunL + " \u00d7 1.5 \u00d7 " + data.poles + " \u00d7 " + data.lugSides + ")"]),
+              el("span", { class: "mono" }, [Math.round(data.lugRunLength * 10) / 10 + "mm"]),
+            ]),
+            el("div", { class: "busbar-total" }, [
+              el("span", {}, ["Total length"]),
+              el("span", { class: "mono" }, [Math.round(data.totalLength) + "mm total"]),
+            ]),
+          ])
+        : el("div", { class: "busbar-total" }, [
+            el("span", {}, ["\u00d7 " + data.poles + " poles"]),
+            el("span", { class: "mono" }, [Math.round(data.totalLength) + "mm total"]),
+          ]),
       el("div", { class: "busbar-total" }, [
         el("span", {}, ["Main busbar cost"]),
         el("span", { class: "mono" }, [
@@ -2716,6 +2739,7 @@ function computeSteelSheetAllocation(boxData) {
       if (totals.assembly.overCapacity) w.push("Assembly: none large enough for " + totals.assembly.totalWays + " ways");
     } else {
       if (totals.mainBusbar && totals.mainBusbar.exceedsTable) w.push("Main busbar: no rate for " + mainData.at + "A");
+      if (totals.mainBusbar && totals.mainBusbar.lugRunMissing) w.push("Lug run: no lug size found for the main breaker's " + mainData.at + "A, so the lug run is left out");
       if (totals.branchBusbar && totals.branchBusbar.exceedsCount > 0) {
         w.push("Branch busbar: no rate for " + totals.branchBusbar.exceedsCount + " cut" + (totals.branchBusbar.exceedsCount !== 1 ? "s" : ""));
       }
