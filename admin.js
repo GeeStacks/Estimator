@@ -301,7 +301,6 @@
     if (name === "breakers") {
       const lugAts = new Set(T("mech_lugs").map((r) => num(r.ampere_trip)));
       const busKeys = new Set(T("busbars").map((r) => r.type + "|" + num(r.at)));
-      const clrAts = new Set(T("clearance").map((r) => num(r.at)));
       const seenCoverage = new Set();
       rows.forEach((r) => {
         const p = num(r.price);
@@ -313,7 +312,6 @@
           if (!lugAts.has(at) && !seenCoverage.has("lug" + at)) { seenCoverage.add("lug" + at); add(r, "info", "No mech lug row for " + r.at + "A"); }
           if (!busKeys.has("MCCB|" + at) && !seenCoverage.has("bus" + at)) { seenCoverage.add("bus" + at); add(r, "info", "No MCCB busbar row for " + r.at + "A"); }
         }
-        if (!clrAts.has(at) && !seenCoverage.has("clr" + at)) { seenCoverage.add("clr" + at); add(r, "info", "No clearance row for " + r.at + "A"); }
       });
       // A bigger breaker should not cost less than a smaller one of the same family.
       const fam = new Map();
