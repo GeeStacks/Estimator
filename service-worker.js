@@ -1,4 +1,4 @@
-const CACHE_NAME = "panel-board-builder-v22";
+const CACHE_NAME = "panel-board-builder-v23";
 
 const APP_SHELL = [
   "./",
