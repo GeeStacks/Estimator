@@ -395,6 +395,14 @@
       await persist(name);
       return rows[idx];
     },
+    // Replaces a whole table with the given rows (ids are kept). Used by the
+    // admin page for undo/redo and bulk edits.
+    async setTable(name, rows) {
+      if (!DB[name]) return null;
+      DB[name] = rows.map((r) => ({ ...r }));
+      await persist(name);
+      return DB[name];
+    },
     async deleteRow(name, id) {
       const rows = DB[name];
       const idx = rows.findIndex((r) => r.id === id);
