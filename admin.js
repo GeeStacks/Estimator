@@ -332,7 +332,20 @@
       });
     }
 
+    if (name === "busbars") {
+      rows.forEach((r) => {
+        if (!isEmpty(r.needed) && !/^\d+(\.\d+)?MM\*\d+(\.\d+)?MM\*\d+(\.\d+)?MM( - \d+ PCS)?$/.test(String(r.needed).trim())) {
+          add(r, "warn", "Use the format 6MM*30MM*6000MM (thickness*width*length, add \" - 2 PCS\" for doubles)", "needed");
+        }
+      });
+    }
+
     if (name === "mech_lugs") {
+      rows.forEach((r) => {
+        if (!isEmpty(r.mech_lugs_size) && !/^\d+MMSQ$/.test(String(r.mech_lugs_size).trim())) {
+          add(r, "warn", "Write the lug size in MMSQ, e.g. 200MMSQ", "mech_lugs_size");
+        }
+      });
       const cats = new Set(T("lug_dimensions").map((r) => r.cat_no));
       rows.forEach((r) => {
         if (!isEmpty(r.cat_no) && !cats.has(r.cat_no)) add(r, "warn", "Cat. no. " + r.cat_no + " is not in Lug dimensions", "cat_no");
@@ -340,6 +353,9 @@
     }
 
     if (name === "clearance") {
+      rows.forEach((r) => ["wire_size", "lug_size_label"].forEach((k) => {
+        if (/mm\s*(\u00b2|2\b)/i.test(display(r[k]))) add(r, "warn", "Write sizes in MMSQ (e.g. 35MMSQ), not mm\u00b2", k);
+      }));
       const cats = new Set(T("lug_dimensions").map((r) => r.cat_no));
       rows.forEach((r) => {
         if (!isEmpty(r.mgl_cat_no) && !cats.has(r.mgl_cat_no)) add(r, "warn", "MGL cat. no. " + r.mgl_cat_no + " is not in Lug dimensions", "mgl_cat_no");
