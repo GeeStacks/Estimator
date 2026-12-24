@@ -319,6 +319,72 @@
     return changed;
   }
 
+  // ---- Wording migration -------------------------------------------------
+  // Busbar sizes are written thickness*width*length in mm ("6MM*30MM*6000MM",
+  // " - 2 PCS" for doubles) and lug sizes in MMSQ. Records saved under any older
+  // wording ("6MM X 30MM X 20FT (1/4 X ...)", "2* 25X6", "35 mm\u00b2 Cu", a
+  // 6096MM length) are converted when the app loads. Text that can't be
+  // understood is left exactly as it is.
+  function modernBusbarText(raw) {
+    const text = String(raw === null || raw === undefined ? "" : raw).trim();
+    if (!text) return null;
+    if (/^\d+(?:\.\d+)?MM\*\d+(?:\.\d+)?MM\*\d+(?:\.\d+)?MM(?: - \d+ PCS)?$/.test(text)) {
+      return text.replace(/\*6096MM/, "*6000MM"); // 20ft stock is treated as 6000mm
+    }
+    let pcs = 1;
+    let body = text;
+    const lead = body.match(/^(\d+)\s*\*\s*/);
+    if (lead) { pcs = Number(lead[1]); body = body.slice(lead[0].length); }
+    const trail = body.match(/\s*-\s*(\d+)\s*PCS\s*$/i);
+    if (trail) { pcs = Number(trail[1]); body = body.slice(0, trail.index); }
+    const short = body.match(/^\(?\s*(\d+(?:\.\d+)?)\s*X\s*(\d+(?:\.\d+)?)\s*\)?$/i); // "25X6" = width X thickness
+    let t;
+    let w;
+    let l = 6000;
+    if (short) {
+      w = Number(short[1]);
+      t = Number(short[2]);
+    } else {
+      // Drop the imperial notes in brackets, but keep brackets that hold mm sizes.
+      let prev;
+      do { prev = body; body = body.replace(/\((?:(?!MM)[^()])*\)/gi, ""); } while (body !== prev);
+      const nums = (body.match(/(\d+(?:\.\d+)?)\s*MM/gi) || []).map((x) => Number(x.replace(/MM/i, "")));
+      if (nums.length === 3) {
+        if (nums[0] >= 1000) { l = nums[0]; w = nums[1]; t = nums[2]; } // old "6096MM X 30MM X 6MM"
+        else { t = nums[0]; w = nums[1]; l = nums[2]; }
+      } else if (nums.length === 2 && /20\s*FT/i.test(body)) {
+        t = nums[0];
+        w = nums[1];
+      } else {
+        return null;
+      }
+    }
+    if (!(t > 0 && w > 0 && l > 0)) return null;
+    if (l === 6096) l = 6000;
+    return t + "MM*" + w + "MM*" + l + "MM" + (pcs > 1 ? " - " + pcs + " PCS" : "");
+  }
+
+  function healBusbarWording(rows) {
+    let changed = false;
+    rows.forEach((row) => {
+      const next = modernBusbarText(row.needed);
+      if (next !== null && next !== row.needed) { row.needed = next; changed = true; }
+    });
+    return changed;
+  }
+
+  function healClearanceWording(rows) {
+    let changed = false;
+    rows.forEach((row) => {
+      ["wire_size", "lug_size_label"].forEach((k) => {
+        if (typeof row[k] !== "string") return;
+        const next = row[k].replace(/\s*mm\u00b2/gi, "MMSQ");
+        if (next !== row[k]) { row[k] = next; changed = true; }
+      });
+    });
+    return changed;
+  }
+
   // Older saved clearance tables stop at 800A. If a table has no rows above
   // 800A at all, add the code-default rows for 1000A and up (rows the user
   // already has are never touched).
@@ -344,8 +410,8 @@
           (name === "box_pricing" && healBoxPricing(seed)) ||
           (name === "mech_lugs" && (healMechLugCatalog(seed) | healMechLugSets(seed))) ||
           (name === "lug_dimensions" && healLugRelativeMmsq(seed)) ||
-          (name === "clearance" && healClearance(seed)) ||
-          (name === "busbars" && normalizeBusbars(seed));
+          (name === "clearance" && (healClearance(seed) | healClearanceWording(seed))) ||
+          (name === "busbars" && (normalizeBusbars(seed) | healBusbarWording(seed)));
         if (seedChanged) await idbPut(idbHandle, SEEDS_STORE, name, seed);
       }
       let live = await idbGet(idbHandle, TABLES_STORE, name);
@@ -358,8 +424,8 @@
           (name === "box_pricing" && healBoxPricing(live)) ||
           (name === "mech_lugs" && (healMechLugCatalog(live) | healMechLugSets(live))) ||
           (name === "lug_dimensions" && healLugRelativeMmsq(live)) ||
-          (name === "clearance" && healClearance(live)) ||
-          (name === "busbars" && normalizeBusbars(live));
+          (name === "clearance" && (healClearance(live) | healClearanceWording(live))) ||
+          (name === "busbars" && (normalizeBusbars(live) | healBusbarWording(live)));
         if (liveChanged) await idbPut(idbHandle, TABLES_STORE, name, live);
       }
       DB[name] = live;
@@ -433,9 +499,9 @@
       for (const name of TABLE_NAMES) {
         if (!Array.isArray(data[name])) continue;
         const rows = data[name].map((r, i) => ({ id: i + 1, ...r }));
-        if (name === "busbars") normalizeBusbars(rows);
+        if (name === "busbars") { normalizeBusbars(rows); healBusbarWording(rows); }
         if (name === "box_pricing") healBoxPricing(rows);
-        if (name === "clearance") healClearance(rows);
+        if (name === "clearance") { healClearance(rows); healClearanceWording(rows); }
         DB[name] = rows;
         await idbPut(idbHandle, SEEDS_STORE, name, rows.map((r) => ({ ...r })));
         await idbPut(idbHandle, TABLES_STORE, name, rows);

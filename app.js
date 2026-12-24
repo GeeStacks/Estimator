@@ -98,6 +98,16 @@
     return stepDownByDistinctValue(list, idx, "needed");
   }
 
+  // Names the exact busbar row a price came from, so the builder can show it
+  // next to the price, e.g. "6MM X 30MM ... \u00b7 MCCB 400A row (for 350A)".
+  function busbarSpecText(row, requestedAt, note) {
+    if (!row) return null;
+    let where = row.type === "MCB" ? "MCB bar" : row.type + " " + row.at + "A row";
+    if (note) where += " (" + note + ")";
+    else if (row.type !== "MCB" && Number(row.at) !== Number(requestedAt)) where += " (for " + requestedAt + "A)";
+    return row.needed + " \u00b7 " + where;
+  }
+
   function pairedQty(rawQty) {
     return Math.ceil(rawQty / 2);
   }
@@ -136,7 +146,10 @@
           const lineCost = totalSets * lug.price;
           cost += lineCost;
           const key = lug.ampere_trip + "|" + lug.mech_lugs_size;
-          buckets[key] = { ampereTrip: lug.ampere_trip, size: lug.mech_lugs_size, sets: totalSets, cost: lineCost };
+          buckets[key] = {
+            ampereTrip: lug.ampere_trip, size: lug.mech_lugs_size, sets: totalSets, cost: lineCost,
+            catNo: lug.cat_no, unitPrice: lug.price, ats: [Number(rowData.at)],
+          };
         }
       }
     }
@@ -167,8 +180,9 @@
       cost += lineCost;
       const key = lug.ampere_trip + "|" + lug.mech_lugs_size;
       if (!buckets[key]) {
-        buckets[key] = { ampereTrip: lug.ampere_trip, size: lug.mech_lugs_size, sets: 0, cost: 0 };
+        buckets[key] = { ampereTrip: lug.ampere_trip, size: lug.mech_lugs_size, sets: 0, cost: 0, catNo: lug.cat_no, unitPrice: lug.price, ats: [] };
       }
+      if (!buckets[key].ats.includes(Number(rowData.at))) buckets[key].ats.push(Number(rowData.at));
       buckets[key].sets += totalSets;
       buckets[key].cost += lineCost;
     });
@@ -215,8 +229,9 @@
       cost += lineCost;
       const key = groundLug.ampere_trip + "|" + groundLug.mech_lugs_size;
       if (!buckets[key]) {
-        buckets[key] = { ampereTrip: groundLug.ampere_trip, size: groundLug.mech_lugs_size, qty: 0, cost: 0 };
+        buckets[key] = { ampereTrip: groundLug.ampere_trip, size: groundLug.mech_lugs_size, qty: 0, cost: 0, catNo: groundLug.cat_no, unitPrice: groundLug.price, ats: [] };
       }
+      if (!buckets[key].ats.includes(Number(rowData.at))) buckets[key].ats.push(Number(rowData.at));
       buckets[key].qty += qty;
       buckets[key].cost += lineCost;
     }
@@ -320,6 +335,7 @@
       source: "custom",
       standardLength, pctOfBar, busbarPrice,
       busbarNeeded: groundBusbar ? groundBusbar.needed : null,
+      busbarSpec: busbarSpecText(groundBusbar, mainData.at, "one size below the main's bar"),
       exceedsTable: !groundBusbar,
       cost,
       widthMethod: useLugWidthMethod ? "lugWidth" : "standard",
@@ -377,6 +393,7 @@
     return {
       enabled: true, source: "custom", standardLength, pctOfBar, busbarPrice,
       busbarNeeded: neutralBusbar ? neutralBusbar.needed : null,
+      busbarSpec: busbarSpecText(neutralBusbar, mainData.at, "one size below the main's bar"),
       exceedsTable: !neutralBusbar,
       cost,
       widthMethod: useLugWidthMethod ? "lugWidth" : "standard",
@@ -1242,6 +1259,7 @@ function computeSteelSheetAllocation(boxData) {
       polesLength, lugRunLength, lugSides, lugRunL: lugDims ? Number(lugDims.L) : null, lugRunMissing,
       ecbBusbarLength: lugRunLength,
       pctOfBar, busbarPrice, busbarNeeded: busbar ? busbar.needed : null,
+      busbarSpec: busbarSpecText(busbar, mainData.at),
       cost, surcharge, exceedsTable: !busbar,
     };
   }
@@ -1278,6 +1296,7 @@ function computeSteelSheetAllocation(boxData) {
         totalLength,
         busbarPrice: busbar ? busbar.price : null,
         busbarNeeded: busbar ? busbar.needed : null,
+        busbarSpec: busbarSpecText(busbar, b.at),
         exceedsTable: !busbar,
       };
     });
@@ -1673,7 +1692,7 @@ function computeSteelSheetAllocation(boxData) {
             el("span", { class: "mono" }, [Math.round(data.totalLength) + "mm total"]),
           ]),
       el("div", { class: "busbar-total" }, [
-        el("span", {}, ["Main busbar cost"]),
+        el("span", {}, ["Main busbar cost", specSpan(data.busbarSpec)]),
         el("span", { class: "mono" }, [
           data.cost !== null ? "\u20B1" + formatMoney(data.cost) : "no rate for this AT",
         ]),
@@ -1693,7 +1712,7 @@ function computeSteelSheetAllocation(boxData) {
     }
     const rows = data.rows.map((r) =>
       el("div", { class: "busbar-line" }, [
-        el("span", {}, [r.models.join(" / ") + " \u00d7 " + r.cuts]),
+        el("span", {}, [r.models.join(" / ") + " \u00d7 " + r.cuts, specSpan(r.busbarSpec)]),
         el("span", { class: "mono" }, [
           r.finalPrice !== null ? formatMoney(r.finalPrice) : "no rate",
         ]),
@@ -1749,10 +1768,24 @@ function computeSteelSheetAllocation(boxData) {
     ]);
   }
 
+  // "MGLA-350 \u00b7 \u20B1250 per set \u00b7 for 315A, 320A breakers" under a lug line.
+  function lugSpecText(b, unit) {
+    const parts = [];
+    if (b.catNo) parts.push(b.catNo);
+    if (b.unitPrice !== undefined && b.unitPrice !== null) parts.push("\u20B1" + formatMoney(b.unitPrice) + " per " + unit);
+    const ats = (b.ats || []).slice().sort((x, y) => x - y);
+    if (ats.some((a) => a !== Number(b.ampereTrip))) parts.push("for " + ats.join(", ") + "A breaker" + (ats.length === 1 ? "" : "s"));
+    return parts.join(" \u00b7 ");
+  }
+
+  function specSpan(text) {
+    return text ? el("span", { class: "price-spec" }, [text]) : null;
+  }
+
   function renderMechLugsBlock(data, title, extraControl) {
     const rows = data.breakdown.map((b) =>
       el("div", { class: "busbar-line" }, [
-        el("span", {}, [b.ampereTrip + "A \u00d7 " + b.sets + " (" + b.size + ")"]),
+        el("span", {}, [b.ampereTrip + "A \u00d7 " + b.sets + " (" + b.size + ")", specSpan(lugSpecText(b, "set"))]),
         el("span", { class: "mono" }, [formatMoney(b.cost)]),
       ])
     );
@@ -1799,7 +1832,7 @@ function computeSteelSheetAllocation(boxData) {
   function renderGroundLugsBlock(data) {
     const rows = data.breakdown.map((b) =>
       el("div", { class: "busbar-line" }, [
-        el("span", {}, [b.ampereTrip + "A \u00d7 " + b.qty + " (" + b.size + ")"]),
+        el("span", {}, [b.ampereTrip + "A \u00d7 " + b.qty + " (" + b.size + ")", specSpan(lugSpecText(b, "lug"))]),
         el("span", { class: "mono" }, [formatMoney(b.cost)]),
       ])
     );
@@ -1851,7 +1884,7 @@ function computeSteelSheetAllocation(boxData) {
             ]),
             el("div", { class: "busbar-line" }, [
               el("span", {}, ["Busbar used"]),
-              el("span", { class: "mono" }, [data.busbarNeeded || "\u2014"]),
+              el("span", { class: "mono" }, [data.busbarSpec || data.busbarNeeded || "\u2014"]),
             ]),
           ]
         : [
@@ -1861,7 +1894,7 @@ function computeSteelSheetAllocation(boxData) {
             ]),
             el("div", { class: "busbar-line" }, [
               el("span", {}, ["Busbar used"]),
-              el("span", { class: "mono" }, [data.busbarNeeded || "\u2014"]),
+              el("span", { class: "mono" }, [data.busbarSpec || data.busbarNeeded || "\u2014"]),
             ]),
           ];
     return el("div", { class: "card" }, [
@@ -1930,7 +1963,7 @@ function computeSteelSheetAllocation(boxData) {
             ]),
             el("div", { class: "busbar-line" }, [
               el("span", {}, ["Busbar used"]),
-              el("span", { class: "mono" }, [data.busbarNeeded || "\u2014"]),
+              el("span", { class: "mono" }, [data.busbarSpec || data.busbarNeeded || "\u2014"]),
             ]),
           ]
         : [
@@ -1940,7 +1973,7 @@ function computeSteelSheetAllocation(boxData) {
             ]),
             el("div", { class: "busbar-line" }, [
               el("span", {}, ["Busbar used"]),
-              el("span", { class: "mono" }, [data.busbarNeeded || "\u2014"]),
+              el("span", { class: "mono" }, [data.busbarSpec || data.busbarNeeded || "\u2014"]),
             ]),
           ];
     return el("div", { class: "card" }, [

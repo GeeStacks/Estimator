@@ -1380,3 +1380,4 @@ table.po-print-table pre {
   }
   @page { margin: 12mm; }
 }
+.price-spec { display: block; margin-top: 2px; font-size: 11px; font-weight: 400; color: var(--muted); line-height: 1.35; word-break: break-word; }

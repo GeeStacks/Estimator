@@ -1,4 +1,4 @@
-const CACHE_NAME = "panel-board-builder-v26";
+const CACHE_NAME = "panel-board-builder-v27";
 
 const APP_SHELL = [
   "./",
@@ -39,7 +39,8 @@ self.addEventListener("activate", (event) => {
   self.clients.claim();
 });
 
-// 3. FETCH: Stale-While-Revalidate Strategy
+// 3. FETCH: network first, so a new version is used on the very next load.
+//    Offline (or if the network is very slow) the cached copy is used instead.
 self.addEventListener("fetch", (event) => {
   // Only intercept standard GET requests
   if (event.request.method !== "GET") return;
@@ -49,21 +50,34 @@ self.addEventListener("fetch", (event) => {
   // Skip caching cross-origin requests or browser extensions
   if (url.origin !== self.location.origin) return;
 
-  event.respondWith(
-    caches.match(event.request).then((cachedResponse) => {
-      // Background revalidation fetch
-      const fetchPromise = fetch(event.request)
-        .then((networkResponse) => {
-          if (networkResponse && networkResponse.status === 200) {
-            const copy = networkResponse.clone();
-            caches.open(CACHE_NAME).then((cache) => cache.put(event.request, copy));
-          }
-          return networkResponse;
-        })
-        .catch(() => cachedResponse); // Silent fail if offline
-
-      // Return instant cached asset if available, otherwise wait for network
-      return cachedResponse || fetchPromise;
-    })
-  );
+  event.respondWith(networkFirst(event.request));
 });
+
+function networkFirst(request) {
+  const cached = caches.match(request, { ignoreSearch: true });
+  const network = fetch(request, { cache: "no-cache" }).then((response) => {
+    if (response && response.status === 200) {
+      const copy = response.clone();
+      caches.open(CACHE_NAME).then((cache) => cache.put(request, copy));
+    }
+    return response;
+  });
+
+  return new Promise((resolve) => {
+    let settled = false;
+    const finish = (response) => {
+      if (settled || !response) return false;
+      settled = true;
+      clearTimeout(timer);
+      resolve(response);
+      return true;
+    };
+    // A slow connection should not block the app: after 4s fall back to the
+    // cached copy (the network request keeps going and refreshes the cache).
+    const timer = setTimeout(() => { cached.then((c) => finish(c)); }, 4000);
+    network.then(
+      (response) => finish(response),
+      () => cached.then((c) => { if (!finish(c)) { settled = true; clearTimeout(timer); resolve(Response.error()); } })
+    );
+  });
+}
