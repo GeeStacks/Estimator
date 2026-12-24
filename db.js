@@ -307,7 +307,7 @@
       const legacy = row.min !== undefined || row.max !== undefined || row.condition !== undefined;
       if (legacy) {
         if (row.type === "MCB") {
-          row.needed = "3MM X 10MM X 20FT";
+          row.needed = "3MM*10MM*6000MM";
           row.price = 2500;
         }
         delete row.min;
