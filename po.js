@@ -141,9 +141,8 @@
       if (config.busbarGutter && config.busbarGutterKey && config.panelType !== "Cable Tray") {
         const [bType, bAt] = config.busbarGutterKey.split("|");
         const bar = (typeof BUSBARS !== "undefined" ? BUSBARS : []).find((b) => b.type === bType && Number(b.at) === Number(bAt));
-        // "6MM X 25MM X 20FT (...)" -> "6MM X 25MM"; no breaker rating is shown.
-        const sizeMatch = bar && bar.needed ? String(bar.needed).match(/^(.*?)\s*X\s*20FT/i) : null;
-        const barSize = sizeMatch ? sizeMatch[1] : bar && bar.needed ? bar.needed : "BUSBAR";
+        // "6MM*25MM*6000MM - 2 PCS" -> "6MM*25MM - 2 PCS"; no length or breaker rating is shown.
+        const barSize = bar && bar.needed ? busbarSizeLabel(bar.needed) : "BUSBAR";
         lines.push(
           "WITH BUSBAR: " + config.busbarGutterQty + "EA- " + barSize + ", " + (config.busbarGutterLength || 0) + " MM LONG"
         );
@@ -187,6 +186,17 @@
     }
 
     return lines;
+  }
+
+  // Busbar sizes are stored as thickness*width*length in mm ("6MM*25MM*6000MM",
+  // with " - 2 PCS" for doubles). The PO shows thickness*width (and the piece count).
+  // Older saved rows ("6MM X 25MM X 20FT (...)") are still understood.
+  function busbarSizeLabel(needed) {
+    const text = String(needed).trim();
+    const m = text.match(/^(\d+(?:\.\d+)?MM)\s*\*\s*(\d+(?:\.\d+)?MM)\s*\*\s*\d+(?:\.\d+)?MM(\s*-\s*\d+\s*PCS)?$/i);
+    if (m) return m[1] + "*" + m[2] + (m[3] ? " - " + m[3].replace(/[-\s]+/g, " ").trim() : "");
+    const legacy = text.match(/^(.*?)\s*X\s*20FT/i);
+    return legacy ? legacy[1] : text;
   }
 
   // Renders a description block as <pre>, bolding the panel name (first line,
