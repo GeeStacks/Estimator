@@ -1515,7 +1515,7 @@ function computeSteelSheetAllocation(boxData) {
   }
 
   function renderBreakerRow(sel, onChange, opts) {
-    const { circuitNo, onRemove } = opts || {};
+    const { circuitNo, onRemove, onDuplicate } = opts || {};
     const brandOpts = optionsFor("brand", sel);
     const atOpts = optionsFor("at", sel);
     const polesOpts = optionsFor("poles", sel);
@@ -1524,7 +1524,7 @@ function computeSteelSheetAllocation(boxData) {
     const price = rowData ? parsePrice(rowData.price) : null;
     const subtotal = price !== null ? price * sel.qty : null;
 
-    const tr = el("tr", {}, []);
+    const tr = el("tr", { class: sel.brand && !rowData ? "incomplete" : undefined, title: sel.brand && !rowData ? "Finish choosing AT, poles and model" : undefined }, []);
 
     if (circuitNo !== undefined) {
       tr.appendChild(el("td", { class: "ckt" }, [String(circuitNo).padStart(2, "0")]));
@@ -1622,7 +1622,10 @@ function computeSteelSheetAllocation(boxData) {
         },
         [trashIcon()]
       );
-      tr.appendChild(el("td", { class: "actions" }, [btn]));
+      const dup = onDuplicate
+        ? el("button", { class: "remove-btn dup-btn", "aria-label": "Duplicate row", title: "Duplicate this circuit", onclick: onDuplicate }, ["\u29C9"])
+        : null;
+      tr.appendChild(el("td", { class: "actions" }, [dup, btn]));
     }
 
     return tr;
@@ -2808,6 +2811,273 @@ function computeSteelSheetAllocation(boxData) {
     return w;
   }
 
+  // ===========================================================================
+  // Builder conveniences: toast, new panel, draft autosave, quick add
+  // ===========================================================================
+  let poSaveOk = false; // true right after a successful save, to offer next steps
+  let quickAddText = "";
+  let quickAddBrand = "";
+  let quickAddModel = "";
+  let quickAddOpen = false;
+  let draftTimer = null;
+  let draftSavedSignature = "";
+  const DRAFT_KEY = "builder_draft_v1";
+
+  let bldToastTimer = null;
+  function bldToast(message, action) {
+    let box = document.getElementById("bld-toast");
+    if (!box) {
+      box = el("div", { id: "bld-toast", class: "adm-toast", role: "status", "aria-live": "polite" });
+      document.body.appendChild(box);
+    }
+    box.innerHTML = "";
+    box.className = "adm-toast show";
+    box.appendChild(el("span", {}, [message]));
+    if (action) {
+      box.appendChild(el("button", { type: "button", class: "adm-toast-btn", onclick: () => { box.className = "adm-toast"; action.run(); } }, [action.label]));
+    }
+    clearTimeout(bldToastTimer);
+    bldToastTimer = setTimeout(() => { box.className = "adm-toast"; }, action ? 9000 : 3500);
+  }
+
+  // Raw state of the panel being built (the same fields getBuilderConfig reports,
+  // without the derived prices). Used for the autosaved draft and for undo.
+  function stateSnapshot() {
+    return {
+      main: { ...main },
+      branches: branches.map((b) => ({ ...b })),
+      useAssembly, mainLugMultiplier, panelType, supplyVoltage, needsNeutralBar, busbarSourceMode,
+      trayLength, trayWidth, trayHeight, busbarGutter, busbarGutterKey, busbarGutterLength, busbarGutterQty, insulatorSupportPrice,
+      profitMode, profitValue, discountMode, discountValue,
+      mountingType, nemaRating, giGauge, boxPrice, steelSheetPrice, materialLossPct,
+      boxSafetyFactor,
+      laserRate, laserMode, laserFlat, powderCoatRate, powderMode, powderFlat, laborMode, laborRatePerUnit, laborHours, laborRatePerHour,
+    };
+  }
+
+  function hasPanelContent() {
+    return !!(main.brand || branches.some((r) => r.brand) || trayLength || trayWidth || trayHeight);
+  }
+
+  function clearDraft() {
+    clearTimeout(draftTimer);
+    try { window.localStorage.removeItem(DRAFT_KEY); } catch (e) { /* ignore */ }
+  }
+
+  // Keeps what you are building safe across reloads and app updates.
+  function scheduleDraftSave() {
+    clearTimeout(draftTimer);
+    draftTimer = setTimeout(() => {
+      try {
+        if (!hasPanelContent()) { window.localStorage.removeItem(DRAFT_KEY); return; }
+        const snap = stateSnapshot();
+        const signature = JSON.stringify(snap);
+        if (signature === draftSavedSignature) { window.localStorage.removeItem(DRAFT_KEY); return; } // already in the PO
+        window.localStorage.setItem(DRAFT_KEY, JSON.stringify({ savedAt: Date.now(), name: poItemName, config: snap }));
+      } catch (e) { /* storage unavailable or full: the draft is a convenience only */ }
+    }, 300);
+  }
+
+  function markDraftSaved() {
+    draftSavedSignature = JSON.stringify(stateSnapshot());
+    clearDraft();
+  }
+
+  function readDraft() {
+    try {
+      const d = JSON.parse(window.localStorage.getItem(DRAFT_KEY));
+      return d && d.config ? d : null;
+    } catch (e) {
+      return null;
+    }
+  }
+
+  // "PANEL 3" -> "PANEL 4"; names without a trailing number are left alone.
+  function nextItemName(name) {
+    const m = String(name || "").match(/^(.*?)(\d+)\s*$/);
+    return m ? m[1] + (Number(m[2]) + 1) : name;
+  }
+
+  function resetBuilder(opts) {
+    opts = opts || {};
+    const previous = stateSnapshot();
+    const previousName = poItemName;
+    if (window.getPOEditingId && window.getPOEditingId() !== null && window.cancelPOEdit) window.cancelPOEdit();
+    main = emptyRow();
+    branches = [emptyRow()];
+    trayLength = 0; trayWidth = 0; trayHeight = 0;
+    busbarGutter = false; busbarGutterKey = ""; busbarGutterLength = 0; busbarGutterQty = 1;
+    useAssembly = false;
+    mainLugMultiplier = 1;
+    neutralBarManual = false;
+    needsNeutralBar = neutralBarRecommended();
+    if (panelType === "ATS/ATS MDP" || panelType === "MTS/ MTS MDP") main.qty = 2;
+    if (panelType === "ECB") branches = [];
+    applyBoxPricingDefaults(panelType);
+    poItemName = opts.keepName ? poItemName : nextItemName(poItemName);
+    poSaveMessage = "";
+    poSaveOk = false;
+    poConfirmingIncomplete = false;
+    markDraftSaved();
+    render();
+    window.scrollTo(0, 0);
+    if (!opts.quiet) {
+      bldToast("Started a new panel.", {
+        label: "Undo",
+        run: () => { window.loadBuilderConfig(previous); poItemName = previousName; render(); },
+      });
+    }
+  }
+
+  // ---- Quick add: "20A 2P x12, 30A 2P x4, 60A 3P" ----
+  function parseQuickAdd(text, brand, modelPref) {
+    const items = [];
+    const errors = [];
+    String(text || "").split(/[,;\n]+/).map((t) => t.trim()).filter(Boolean).forEach((tok) => {
+      const polesPart = "(?:(\\d)\\s*P)?";
+      const flagPart = "(?:\\s+(spare|space))?";
+      let m = tok.match(new RegExp("^(\\d+(?:\\.\\d+)?)\\s*A?\\s*" + polesPart + "\\s*(?:[x\u00D7*]\\s*(\\d+))?" + flagPart + "$", "i"));
+      let at;
+      let poles;
+      let qty;
+      let flag;
+      if (m) { at = Number(m[1]); poles = m[2] ? Number(m[2]) : null; qty = m[3] ? Number(m[3]) : 1; flag = m[4]; }
+      else {
+        m = tok.match(new RegExp("^(\\d+)\\s*[x\u00D7*]\\s*(\\d+(?:\\.\\d+)?)\\s*A?\\s*" + polesPart + flagPart + "$", "i"));
+        if (m) { qty = Number(m[1]); at = Number(m[2]); poles = m[3] ? Number(m[3]) : null; flag = m[4]; }
+      }
+      if (!m) { errors.push("\u201C" + tok + "\u201D: write it like 20A 2P x12"); return; }
+      if (!(qty >= 1)) { errors.push("\u201C" + tok + "\u201D: quantity must be 1 or more"); return; }
+      const sameAt = BREAKERS.filter((b) => b.brand === brand && Number(b.at) === at);
+      if (!sameAt.length) { errors.push("\u201C" + tok + "\u201D: " + brand + " has no " + at + "A breaker"); return; }
+      let polesChosen = poles;
+      if (polesChosen === null) {
+        const available = Array.from(new Set(sameAt.map((b) => Number(b.poles)))).sort();
+        if (available.length > 1) { errors.push("\u201C" + tok + "\u201D: add the poles, e.g. " + at + "A " + available[0] + "P (available: " + available.map((p) => p + "P").join(", ") + ")"); return; }
+        polesChosen = available[0];
+      }
+      const candidates = sameAt.filter((b) => Number(b.poles) === polesChosen);
+      if (!candidates.length) { errors.push("\u201C" + tok + "\u201D: " + brand + " has no " + at + "A " + polesChosen + "P breaker"); return; }
+      const models = Array.from(new Set(candidates.map((b) => b.model)));
+      const model = modelPref && models.includes(modelPref) ? modelPref : models[0];
+      const sel = {
+        brand, at: String(at), poles: String(polesChosen), model, qty,
+        spare: !!flag && flag.toLowerCase() === "spare",
+        space: !!flag && flag.toLowerCase() === "space",
+      };
+      items.push({ sel, token: tok, others: models.length > 1 ? models.length - 1 : 0 });
+    });
+    return { items, errors };
+  }
+
+  function renderQuickAdd() {
+    const brands = optionsFor("brand", emptyRow());
+    const lastBrand = (branches.slice().reverse().find((r) => r.brand) || {}).brand;
+    if (!brands.includes(quickAddBrand)) quickAddBrand = lastBrand && brands.includes(lastBrand) ? lastBrand : brands[0] || "";
+    const models = Array.from(new Set(BREAKERS.filter((b) => b.brand === quickAddBrand).map((b) => b.model)));
+    if (quickAddModel && !models.includes(quickAddModel)) quickAddModel = "";
+
+    const preview = el("div", { class: "bld-quick-preview" });
+    const addBtn = el("button", { type: "button", class: "add-btn", disabled: "disabled" }, [plusIcon(), "Add circuits"]);
+    let current = { items: [], errors: [] };
+
+    function refreshPreview() {
+      current = parseQuickAdd(quickAddText, quickAddBrand, quickAddModel);
+      preview.innerHTML = "";
+      current.items.forEach((it) => {
+        const row = resolveRowData(it.sel);
+        const price = row ? parsePrice(row.price) : null;
+        preview.appendChild(el("span", { class: "bld-chip" }, [
+          it.sel.at + "A " + it.sel.poles + "P \u00B7 " + it.sel.model + " \u00D7 " + it.sel.qty +
+            (it.sel.spare ? " (spare)" : it.sel.space ? " (space)" : price !== null ? " \u00B7 \u20B1" + formatMoney(price * it.sel.qty) : " \u00B7 quote"),
+        ]));
+      });
+      current.errors.forEach((msg) => preview.appendChild(el("div", { class: "bld-quick-error" }, [msg])));
+      addBtn.disabled = !(current.items.length && !current.errors.length);
+      if (addBtn.disabled) addBtn.setAttribute("disabled", "disabled"); else addBtn.removeAttribute("disabled");
+    }
+
+    addBtn.addEventListener("click", () => {
+      refreshPreview();
+      if (!current.items.length || current.errors.length) return;
+      const kept = branches.filter((r) => r.brand || r.at || r.poles || r.model); // drop empty placeholder rows
+      branches = [...kept, ...current.items.map((it) => it.sel)];
+      quickAddText = "";
+      if (!neutralBarManual) needsNeutralBar = neutralBarRecommended();
+      const n = current.items.length;
+      render();
+      bldToast("Added " + n + " circuit" + (n === 1 ? "" : "s") + ".");
+    });
+
+    const input = el("input", {
+      type: "text",
+      class: "bld-quick-input",
+      placeholder: "20A 2P x12, 30A 2P x4, 60A 3P",
+      "aria-label": "Circuits to add",
+      value: quickAddText,
+      oninput: (e) => { quickAddText = e.target.value; refreshPreview(); },
+      onkeydown: (e) => { if (e.key === "Enter") { e.preventDefault(); addBtn.click(); } },
+    });
+
+    const box = el("details", { class: "bld-quick", ontoggle: (e) => { quickAddOpen = e.target.open; } }, [
+      el("summary", {}, ["Quick add \u2014 type several circuits at once"]),
+      el("div", { class: "bld-quick-body" }, [
+        el("div", { class: "bld-quick-row" }, [
+          el("label", { class: "bld-quick-field" }, ["Brand", el("select", { onchange: (e) => { quickAddBrand = e.target.value; quickAddModel = ""; render(); } },
+            brands.map((b) => el("option", { value: b, selected: b === quickAddBrand ? "selected" : undefined }, [b])))]),
+          el("label", { class: "bld-quick-field" }, ["Model", el("select", { onchange: (e) => { quickAddModel = e.target.value; refreshPreview(); } },
+            [el("option", { value: "" }, ["Automatic (first match)"])].concat(models.map((m) => el("option", { value: m, selected: m === quickAddModel ? "selected" : undefined }, [m]))))]),
+          el("label", { class: "bld-quick-field grow" }, ["Circuits", input]),
+          addBtn,
+        ]),
+        el("div", { class: "bld-quick-help" }, ["Write each circuit as amps, poles and quantity: ", el("code", {}, ["20A 2P x12"]), ". Add ", el("code", {}, ["spare"]), " or ", el("code", {}, ["space"]), " at the end if needed. Separate circuits with commas."]),
+        preview,
+      ]),
+    ]);
+    if (quickAddOpen) box.setAttribute("open", "open");
+    refreshPreview();
+    return box;
+  }
+
+  function renderSummaryBar(totals, receipt, warnings, mainData, runSaveFlow, editingId) {
+    const circuits = totals.circuitCount;
+    const where = isTrayOrGutter()
+      ? panelType + " \u00B7 " + (trayLength || 0) + " \u00D7 " + (trayWidth || 0) + " \u00D7 " + (trayHeight || 0) + " mm"
+      : panelType + " \u00B7 " + (mainData ? [mainData.brand, mainData.model, mainData.at + "A", mainData.poles + "P"].join(" ") : "no main breaker yet");
+    const jump = (id) => { const t = document.getElementById(id); if (t && t.scrollIntoView) t.scrollIntoView({ behavior: "smooth", block: "start" }); };
+    return el("div", { class: "bld-summary", id: "bld-summary" }, [
+      el("div", { class: "bld-summary-main" }, [
+        el("div", { class: "bld-summary-title" }, [where]),
+        el("div", { class: "bld-summary-sub" }, [
+          isTrayOrGutter() ? "Box only" : circuits + " breaker" + (circuits === 1 ? "" : "s") + " selected",
+          warnings.length
+            ? el("button", { type: "button", class: "bld-flag", onclick: () => jump("sec-estimate"), title: warnings.join("\n") }, ["\u26A0 " + warnings.length + " issue" + (warnings.length === 1 ? "" : "s")])
+            : null,
+        ]),
+      ]),
+      el("div", { class: "bld-summary-total" }, [
+        el("span", { class: "bld-summary-label" }, ["Estimate"]),
+        el("span", { class: "bld-summary-amount mono" }, ["\u20B1" + formatMoney(receipt.grandTotal)]),
+      ]),
+      el("div", { class: "bld-summary-actions" }, [
+        el("button", { type: "button", class: "add-btn", onclick: runSaveFlow }, [editingId !== null ? "Update PO line" : "+ Save to PO"]),
+        el("button", { type: "button", class: "toolbar-btn", onclick: () => resetBuilder(), title: "Clear this panel and start another" }, ["New panel"]),
+      ]),
+    ]);
+  }
+
+  function renderSectionNav(wrap) {
+    const targets = Array.from(wrap.querySelectorAll("[data-nav]"));
+    if (targets.length < 2) return null;
+    return el("div", { class: "bld-nav", role: "navigation", "aria-label": "Jump to a section" }, targets.map((t) =>
+      el("button", {
+        type: "button",
+        class: "bld-nav-chip",
+        onclick: () => { if (t.scrollIntoView) t.scrollIntoView({ behavior: "smooth", block: "start" }); },
+      }, [t.getAttribute("data-nav")])
+    ));
+  }
+
   function render() {
     app.innerHTML = "";
     const wrap = el("div", { class: "wrap" }, []);
@@ -2900,7 +3170,7 @@ function computeSteelSheetAllocation(boxData) {
     }
 
     // Main breaker section
-    const mainSection = el("div", { class: "section" }, [
+    const mainSection = el("div", { class: "section", id: "sec-main", "data-nav": "Main breaker" }, [
       el("h2", {}, ["Main breaker"]),
       el("p", { class: "sub" }, ["The incoming feed for this panel."]),
       el("div", { class: "card" }, [
@@ -2938,6 +3208,11 @@ function computeSteelSheetAllocation(boxData) {
         {
           circuitNo: idx + 1,
           showSpare: true,
+          onDuplicate: () => {
+            branches = [...branches.slice(0, idx + 1), { ...row }, ...branches.slice(idx + 1)];
+            if (!neutralBarManual) needsNeutralBar = neutralBarRecommended();
+            render();
+          },
           onRemove: () => {
             branches = branches.filter((_, i) => i !== idx);
             if (!neutralBarManual) needsNeutralBar = neutralBarRecommended();
@@ -2947,7 +3222,7 @@ function computeSteelSheetAllocation(boxData) {
       )
     );
 
-    const branchSection = el("div", { class: "section" }, [
+    const branchSection = el("div", { class: "section", id: "sec-branches", "data-nav": "Branches" }, [
       el("div", { class: "section-title-row" }, [
         el("h2", {}, ["Branch breakers"]),
         el("span", { class: "count" }, [
@@ -2993,13 +3268,16 @@ function computeSteelSheetAllocation(boxData) {
               disabled: panelType === "ECB" ? "disabled" : undefined,
               onclick: () => {
                 if (panelType === "ECB") return;
-                branches = [...branches, emptyRow()];
+                // A new circuit starts with the brand you used last, saving a click.
+                const lastBrand = (branches[branches.length - 1] || {}).brand || "";
+                branches = [...branches, { ...emptyRow(), brand: lastBrand }];
                 render();
               },
             },
             [plusIcon(), panelType === "ECB" ? "Branch breakers disabled for ECB" : "Add branch breaker"]
           ),
         ]),
+        panelType !== "ECB" ? renderQuickAdd() : null,
       ]),
     ]);
     if (!isTrayOrGutter()) wrap.appendChild(branchSection);
@@ -3146,7 +3424,7 @@ function computeSteelSheetAllocation(boxData) {
             renderBranchBusbarBlock(totals.branchBusbar),
           ]);
 
-    const busbarSection = el("div", { class: "section" }, [
+    const busbarSection = el("div", { class: "section", id: "sec-busbars", "data-nav": "Busbars" }, [
       el("h2", {}, ["Busbars"]),
       el("p", { class: "sub" }, ["Derived from the selected main and branch breakers."]),
       toggleRow,
@@ -3155,7 +3433,7 @@ function computeSteelSheetAllocation(boxData) {
     wrap.appendChild(busbarSection);
 
     // Mech lugs
-    const mechLugsSection = el("div", { class: "section" }, [
+    const mechLugsSection = el("div", { class: "section", id: "sec-lugs", "data-nav": "Mech lugs" }, [
       el("h2", {}, ["Mech lugs"]),
       el("p", { class: "sub" }, ["Solved separately for the main breaker and the branch breakers."]),
       el("div", { class: "busbar-grid" }, [
@@ -3185,7 +3463,7 @@ function computeSteelSheetAllocation(boxData) {
     wrap.appendChild(mechLugsSection);
 
     // Ground lugs, ground busbar & neutral busbar
-    const groundSection = el("div", { class: "section" }, [
+    const groundSection = el("div", { class: "section", id: "sec-ground", "data-nav": "Grounding" }, [
       el("h2", {}, ["Grounding & neutral"]),
       el("p", { class: "sub" }, ["1 ground lug per breaker, plus ground and neutral busbars."]),
       el("div", { class: "assembly-toggle" }, [
@@ -3255,7 +3533,7 @@ function computeSteelSheetAllocation(boxData) {
     if (panelType !== "Cable Tray") wrap.appendChild(groundSection);
 
     // Box dimensions
-    const boxSection = el("div", { class: "section" }, [
+    const boxSection = el("div", { class: "section", id: "sec-box", "data-nav": "Box" }, [
       el("h2", {}, ["Box dimensions"]),
       isTrayOrGutter()
         ? el("p", { class: "sub" }, ["Using the length/width/height entered above."])
@@ -3317,7 +3595,7 @@ function computeSteelSheetAllocation(boxData) {
       ]);
     }
 
-    const receiptCard = el("div", { class: "card receipt" }, [
+    const receiptCard = el("div", { class: "card receipt", id: "sec-estimate", "data-nav": "Estimate" }, [
       el("div", { class: "receipt-title" }, ["Estimate"]),
 
       el("div", { class: "receipt-line" }, [
@@ -3458,21 +3736,30 @@ function computeSteelSheetAllocation(boxData) {
       try {
         if (!window.savePOItem) throw new Error("PO tool is not available");
         await window.savePOItem(poItemName);
+        poSaveOk = true;
+        markDraftSaved();
         poSaveMessage =
-          (editingId !== null ? "Updated PO line item." : "Saved to PO Creation Tool.") +
+          (editingId !== null
+            ? "Updated PO line item."
+            : window.getActivePOName ? "Saved to \u201c" + window.getActivePOName() + "\u201d." : "Saved to PO Creation Tool.") +
           (warnings.length ? " Marked incomplete \u2014 manual quote needed." : "");
       } catch (err) {
         console.error("Save to PO failed.", err);
+        poSaveOk = false;
         poSaveMessage = "Could not save: " + (err && err.message ? err.message : "unknown error");
       }
       render();
     }
 
-    const poSection = el("div", { class: "section" }, [
+    const poSection = el("div", { class: "section", id: "sec-save", "data-nav": "Save to PO" }, [
       el("h2", {}, ["Save to PO"]),
       editingId !== null
         ? el("p", { class: "sub" }, ["Editing PO line item #" + editingId + ". Saving will update it in place."])
-        : el("p", { class: "sub" }, ["Save this configuration as a line item in the PO Creation Tool."]),
+        : el("p", { class: "sub" }, [
+            window.getActivePOName
+              ? "Saving to PO: \u201c" + window.getActivePOName() + "\u201d. Switch POs in the PO Creation Tool tab."
+              : "Save this configuration as a line item in the PO Creation Tool.",
+          ]),
       el("div", { class: "po-save-row" }, [
         el("input", {
           type: "text",
@@ -3525,10 +3812,34 @@ function computeSteelSheetAllocation(boxData) {
           ])
         : null,
       poSaveMessage ? el("div", { class: "po-save-message" }, [poSaveMessage]) : null,
+      poSaveMessage && poSaveOk
+        ? el("div", { class: "po-save-next" }, [
+            el("button", { type: "button", class: "add-btn", onclick: () => resetBuilder({ quiet: true }) }, ["+ Start a new panel"]),
+            el("button", { type: "button", class: "toolbar-btn", onclick: () => { if (window.switchPage) window.switchPage("po"); } }, ["View the PO"]),
+          ])
+        : null,
     ]);
     wrap.appendChild(poSection);
 
+    // Sticky summary bar + section chips, built last because they need the totals.
+    const saveFlow = () => {
+      if (warnings.length) {
+        poSaveMessage = "";
+        poConfirmingIncomplete = true;
+        render();
+        const t = document.getElementById("sec-save");
+        if (t && t.scrollIntoView) t.scrollIntoView({ behavior: "smooth", block: "start" });
+        return;
+      }
+      runSave();
+    };
+    const summaryBar = renderSummaryBar(totals, receipt, warnings, resolveRowData(main), saveFlow, editingId);
+    const sectionNav = renderSectionNav(wrap);
+    header.after(summaryBar);
+    if (sectionNav) summaryBar.after(sectionNav);
+
     app.appendChild(wrap);
+    scheduleDraftSave();
   }
 
   function zapIcon() {
@@ -3563,9 +3874,18 @@ function computeSteelSheetAllocation(boxData) {
   }
 
   window.DBReady.then(() => {
+    const draft = readDraft();
+    if (draft) { // drafts are only stored when there is something in them
+      window.loadBuilderConfig(draft.config);
+      if (draft.name) poItemName = draft.name;
+      render();
+      bldToast("Restored the panel you were building.", { label: "Start new", run: () => resetBuilder({ keepName: true, quiet: true }) });
+      return;
+    }
     applyBoxPricingDefaults(panelType);
     render();
   }).catch((err) => window.reportDBError(err));
+  window.resetBuilder = resetBuilder;
   window.renderBuilder = render;
   window.refreshBoxPricingDefaults = function () {
     applyBoxPricingDefaults(panelType);
