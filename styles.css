@@ -1505,7 +1505,7 @@ td.actions { white-space: nowrap; }
 .bld-name { display: flex; flex-direction: column; gap: 2px; flex: 0 1 250px; min-width: 150px; }
 .bld-name-label { font-size: 10px; letter-spacing: .08em; text-transform: uppercase; color: #B9BEC3; }
 .bld-name-input {
-  width: 100%; box-sizing: border-box; padding: 6px 10px;
+  flex: none; height: 36px; min-width: 0; width: 100%; box-sizing: border-box; padding: 6px 10px;
   background: rgba(255,255,255,.1); color: #fff; border: 1px solid #6B7176;
   font: 600 14px var(--font-ui);
 }
@@ -1545,11 +1545,28 @@ button.bld-summary-total:focus-visible { outline: 2px solid #E39A6B; }
 /* Narrow screens: the Estimate slides over the page. */
 @media (max-width: 1099px) {
   .bld-sidebar {
-    display: flex; position: fixed; top: 0; right: 0; bottom: 0; z-index: 60;
-    width: min(420px, 92vw); transform: translateX(105%); visibility: hidden;
-    transition: transform .2s ease, visibility 0s linear .2s; box-shadow: -6px 0 24px rgba(0,0,0,.3);
+    display: none; position: fixed; top: 0; right: 0; bottom: 0; z-index: 60;
+    width: min(420px, 92vw); box-shadow: -6px 0 24px rgba(0,0,0,.3);
   }
-  .bld-layout.sidebar-open .bld-sidebar { transform: translateX(0); visibility: visible; transition: transform .2s ease; }
-  .bld-layout.sidebar-open .bld-backdrop { display: block; position: fixed; inset: 0; z-index: 55; background: rgba(27,31,34,.45); }
+  .bld-layout.sidebar-open .bld-sidebar { display: flex; animation: bld-slide-in .18s ease-out; }
+  .bld-layout.sidebar-open .bld-backdrop {
+    display: block; position: fixed; top: 0; right: 0; bottom: 0; left: 0; z-index: 55; background: rgba(27,31,34,.45);
+  }
   .bld-name { flex: 1 1 100%; }
+}
+@keyframes bld-slide-in { from { transform: translateX(36px); opacity: 0; } to { transform: none; opacity: 1; } }
+
+/* Always-available handle on the screen edge for bringing the Estimate back. */
+.bld-edge-tab {
+  position: fixed; right: 0; bottom: 18px; z-index: 40;
+  display: flex; flex-direction: column; align-items: flex-start; gap: 2px;
+  padding: 10px 14px 10px 12px; border: 0; cursor: pointer;
+  background: var(--header); color: #fff; box-shadow: -2px 2px 10px rgba(0,0,0,.28);
+}
+.bld-edge-tab:hover { background: #2A3035; }
+.bld-edge-label { font-size: 10px; letter-spacing: .08em; text-transform: uppercase; color: #B9BEC3; }
+.bld-edge-amount { font-size: 15px; font-weight: 700; }
+.bld-layout.sidebar-open .bld-edge-tab { display: none; }
+@media (max-width: 720px) {
+  .bld-edge-tab { padding: 8px 12px; }
 }

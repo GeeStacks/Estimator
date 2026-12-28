@@ -3074,7 +3074,7 @@ function computeSteelSheetAllocation(boxData) {
         el("span", { class: "bld-name-label" }, ["Panel name"]),
         el("input", {
           type: "text",
-          class: "po-save-name bld-name-input",
+          class: "bld-name-input",
           placeholder: "e.g. PANEL BOARD 1",
           "aria-label": "Panel board name",
           value: poItemName,
@@ -3123,7 +3123,7 @@ function computeSteelSheetAllocation(boxData) {
   function renderEstimateSidebar(receiptCard, warnings) {
     const issues = warnings.length
       ? el("div", { class: "bld-issues", id: "bld-issues", role: "alert" }, [
-          el("div", { class: "bld-issues-title" }, ["\u26A0 " + warnings.length + " item" + (warnings.length === 1 ? "" : "s") + " need attention"]),
+          el("div", { class: "bld-issues-title" }, ["\u26A0 " + warnings.length + " item" + (warnings.length === 1 ? " needs" : "s need") + " attention"]),
           el("ul", {}, warnings.map((t) => el("li", {}, [t]))),
         ])
       : null;
@@ -3910,6 +3910,16 @@ function computeSteelSheetAllocation(boxData) {
       wrap,
       sidebar,
       el("div", { class: "bld-backdrop", onclick: () => setEstimateOpen(false) }),
+      el("button", {
+        type: "button",
+        class: "bld-edge-tab",
+        id: "bld-edge-tab",
+        "aria-label": "Show the estimate",
+        onclick: () => setEstimateOpen(true),
+      }, [
+        el("span", { class: "bld-edge-label" }, ["\u25C2 Estimate"]),
+        el("span", { class: "bld-edge-amount mono" }, ["\u20B1" + formatMoney(receipt.grandTotal)]),
+      ]),
     ]);
     app.appendChild(layout);
     const newBody = document.getElementById("bld-sidebar-body");
