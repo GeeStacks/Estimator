@@ -2815,6 +2815,31 @@ function computeSteelSheetAllocation(boxData) {
   // Builder conveniences: toast, new panel, draft autosave, quick add
   // ===========================================================================
   let poSaveOk = false; // true right after a successful save, to offer next steps
+  const ESTIMATE_KEY = "builder_estimate_open";
+  const SIDEBAR_DOCK_WIDTH = 1100; // wide screens dock the Estimate beside the form; narrower ones slide it over
+  let estimateOpen = (() => {
+    try {
+      const v = window.localStorage.getItem(ESTIMATE_KEY);
+      if (v === "1") return true;
+      if (v === "0") return false;
+    } catch (e) { /* ignore */ }
+    return window.innerWidth >= SIDEBAR_DOCK_WIDTH;
+  })();
+
+  // Opens or closes the Estimate side panel without re-drawing the form.
+  function setEstimateOpen(open) {
+    estimateOpen = open;
+    try { window.localStorage.setItem(ESTIMATE_KEY, open ? "1" : "0"); } catch (e) { /* ignore */ }
+    const layout = document.querySelector(".bld-layout");
+    if (!layout) { render(); return; }
+    layout.classList.toggle("sidebar-open", open);
+    const toggle = document.getElementById("bld-estimate-toggle");
+    if (toggle) {
+      toggle.setAttribute("aria-expanded", open ? "true" : "false");
+      const chev = toggle.querySelector(".bld-chevron");
+      if (chev) chev.textContent = open ? "\u25C2" : "\u25B8";
+    }
+  }
   let quickAddText = "";
   let quickAddBrand = "";
   let quickAddModel = "";
@@ -3044,25 +3069,71 @@ function computeSteelSheetAllocation(boxData) {
     const where = isTrayOrGutter()
       ? panelType + " \u00B7 " + (trayLength || 0) + " \u00D7 " + (trayWidth || 0) + " \u00D7 " + (trayHeight || 0) + " mm"
       : panelType + " \u00B7 " + (mainData ? [mainData.brand, mainData.model, mainData.at + "A", mainData.poles + "P"].join(" ") : "no main breaker yet");
-    const jump = (id) => { const t = document.getElementById(id); if (t && t.scrollIntoView) t.scrollIntoView({ behavior: "smooth", block: "start" }); };
     return el("div", { class: "bld-summary", id: "bld-summary" }, [
+      el("label", { class: "bld-name" }, [
+        el("span", { class: "bld-name-label" }, ["Panel name"]),
+        el("input", {
+          type: "text",
+          class: "po-save-name bld-name-input",
+          placeholder: "e.g. PANEL BOARD 1",
+          "aria-label": "Panel board name",
+          value: poItemName,
+          oninput: (e) => { poItemName = e.target.value; scheduleDraftSave(); },
+        }),
+      ]),
       el("div", { class: "bld-summary-main" }, [
         el("div", { class: "bld-summary-title" }, [where]),
         el("div", { class: "bld-summary-sub" }, [
           isTrayOrGutter() ? "Box only" : circuits + " breaker" + (circuits === 1 ? "" : "s") + " selected",
           warnings.length
-            ? el("button", { type: "button", class: "bld-flag", onclick: () => jump("sec-estimate"), title: warnings.join("\n") }, ["\u26A0 " + warnings.length + " issue" + (warnings.length === 1 ? "" : "s")])
+            ? el("button", {
+                type: "button",
+                class: "bld-flag",
+                title: warnings.join("\n"),
+                onclick: () => {
+                  setEstimateOpen(true);
+                  const t = document.getElementById("bld-issues");
+                  if (t && t.scrollIntoView) t.scrollIntoView({ block: "nearest" });
+                },
+              }, ["\u26A0 " + warnings.length + " issue" + (warnings.length === 1 ? "" : "s")])
             : null,
         ]),
       ]),
-      el("div", { class: "bld-summary-total" }, [
-        el("span", { class: "bld-summary-label" }, ["Estimate"]),
+      el("button", {
+        type: "button",
+        class: "bld-summary-total",
+        id: "bld-estimate-toggle",
+        "aria-expanded": estimateOpen ? "true" : "false",
+        "aria-controls": "bld-sidebar",
+        title: "Show or hide the full estimate",
+        onclick: () => setEstimateOpen(!estimateOpen),
+      }, [
+        el("span", { class: "bld-summary-label" }, ["Estimate ", el("span", { class: "bld-chevron" }, [estimateOpen ? "\u25C2" : "\u25B8"])]),
         el("span", { class: "bld-summary-amount mono" }, ["\u20B1" + formatMoney(receipt.grandTotal)]),
       ]),
       el("div", { class: "bld-summary-actions" }, [
         el("button", { type: "button", class: "add-btn", onclick: runSaveFlow }, [editingId !== null ? "Update PO line" : "+ Save to PO"]),
         el("button", { type: "button", class: "toolbar-btn", onclick: () => resetBuilder(), title: "Clear this panel and start another" }, ["New panel"]),
       ]),
+    ]);
+  }
+
+  // The Estimate lives in a side panel: docked beside the form on wide screens,
+  // sliding over it on narrow ones.
+  function renderEstimateSidebar(receiptCard, warnings) {
+    const issues = warnings.length
+      ? el("div", { class: "bld-issues", id: "bld-issues", role: "alert" }, [
+          el("div", { class: "bld-issues-title" }, ["\u26A0 " + warnings.length + " item" + (warnings.length === 1 ? "" : "s") + " need attention"]),
+          el("ul", {}, warnings.map((t) => el("li", {}, [t]))),
+        ])
+      : null;
+    return el("aside", { class: "bld-sidebar", id: "bld-sidebar", "aria-label": "Estimate" }, [
+      el("div", { class: "bld-sidebar-head" }, [
+        el("strong", {}, ["Estimate"]),
+        el("span", { class: "grow" }),
+        el("button", { type: "button", class: "adm-icon-btn", "aria-label": "Hide the estimate", onclick: () => setEstimateOpen(false) }, ["\u2715"]),
+      ]),
+      el("div", { class: "bld-sidebar-body", id: "bld-sidebar-body" }, [issues, receiptCard]),
     ]);
   }
 
@@ -3079,6 +3150,8 @@ function computeSteelSheetAllocation(boxData) {
   }
 
   function render() {
+    const oldSidebarBody = document.getElementById("bld-sidebar-body");
+    const sidebarScroll = oldSidebarBody ? oldSidebarBody.scrollTop : 0;
     app.innerHTML = "";
     const wrap = el("div", { class: "wrap" }, []);
 
@@ -3595,7 +3668,7 @@ function computeSteelSheetAllocation(boxData) {
       ]);
     }
 
-    const receiptCard = el("div", { class: "card receipt", id: "sec-estimate", "data-nav": "Estimate" }, [
+    const receiptCard = el("div", { class: "card receipt" }, [
       el("div", { class: "receipt-title" }, ["Estimate"]),
 
       el("div", { class: "receipt-line" }, [
@@ -3722,7 +3795,7 @@ function computeSteelSheetAllocation(boxData) {
         el("span", { class: "mono" }, ["\u20B1" + formatMoney(receipt.grandTotal)]),
       ]),
     ]);
-    wrap.appendChild(receiptCard);
+    // (the receipt is shown in the Estimate side panel, added at the end of render)
 
     // Save to PO
     const editingId = window.getPOEditingId ? window.getPOEditingId() : null;
@@ -3761,13 +3834,7 @@ function computeSteelSheetAllocation(boxData) {
               : "Save this configuration as a line item in the PO Creation Tool.",
           ]),
       el("div", { class: "po-save-row" }, [
-        el("input", {
-          type: "text",
-          class: "po-save-name",
-          placeholder: "Item name (e.g. PANEL BOARD 1)",
-          value: poItemName,
-          oninput: (e) => { poItemName = e.target.value; },
-        }),
+        el("span", { class: "po-save-hint" }, ["Name the panel in the bar at the top of the page."]),
         el(
           "button",
           {
@@ -3838,7 +3905,15 @@ function computeSteelSheetAllocation(boxData) {
     header.after(summaryBar);
     if (sectionNav) summaryBar.after(sectionNav);
 
-    app.appendChild(wrap);
+    const sidebar = renderEstimateSidebar(receiptCard, warnings);
+    const layout = el("div", { class: "bld-layout" + (estimateOpen ? " sidebar-open" : "") }, [
+      wrap,
+      sidebar,
+      el("div", { class: "bld-backdrop", onclick: () => setEstimateOpen(false) }),
+    ]);
+    app.appendChild(layout);
+    const newBody = document.getElementById("bld-sidebar-body");
+    if (newBody) newBody.scrollTop = sidebarScroll;
     scheduleDraftSave();
   }
 
@@ -3872,6 +3947,13 @@ function computeSteelSheetAllocation(boxData) {
     });
     return span;
   }
+
+  // On narrow screens the Estimate is a slide-over panel; Esc closes it.
+  document.addEventListener("keydown", (e) => {
+    if (e.key !== "Escape" || !estimateOpen || window.innerWidth >= SIDEBAR_DOCK_WIDTH) return;
+    if (app.style.display === "none") return;
+    setEstimateOpen(false);
+  });
 
   window.DBReady.then(() => {
     const draft = readDraft();

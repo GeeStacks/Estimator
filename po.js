@@ -1071,7 +1071,7 @@
       field("Subject", "subject", doc.header, onDoc, { list: "po-dl-subject" }),
       field("Attention", "attention", doc.header, onDoc, { list: "po-dl-attention" }),
       field("Company name", "company", doc.header, onDoc, { list: "po-dl-company", placeholder: "Customer's company" }),
-      field("Project name", "project", doc.header, onDoc, { placeholder: "e.g. Hilton Iloilo, 3rd floor" }),
+      field("Project name", "project", doc.header, onDoc, { placeholder: "Name of the project" }),
       field("Reference number", "reference", doc.header, onDoc),
       el("div", { class: "po-date-row" }, [
         field("Date", "date", doc.header, onDoc, { date: true }),
@@ -1082,7 +1082,7 @@
         } }, ["Today"]),
       ]),
       field("Offer valid for (days)", "validDays", doc.header, onDoc, { number: true, hint: "Prints as \u201CThis offer is good until \u2026\u201D" }),
-      field("PO label (not printed)", "name", doc, onDoc, { placeholder: "How you find this PO in the list, e.g. Hilton \u2013 Rev 2", hint: "Leave empty to use the project name." }),
+      field("PO label (not printed)", "name", doc, onDoc, { placeholder: "How you find this PO in the list, e.g. project name \u2013 Rev 2", hint: "Leave empty to use the project name." }),
     ]));
     ["subject", "attention", "company"].forEach((k) => {
       wrap.appendChild(el("datalist", { id: "po-dl-" + k }, suggestions(k).map((v) => el("option", { value: v }, []))));
