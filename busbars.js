@@ -25,7 +25,7 @@ const BUSBARS = [{"type":"MCB","needed":"3MM*10MM*6000MM","price":2500,"at":16},
                  {"type":"MCCB","needed":"6MM*30MM*6000MM","price":16000,"at":400},
                  {"type":"MCCB","needed":"6MM*25MM*6000MM - 2 PCS","price":18000,"at":500},
                  {"type":"MCCB","needed":"6MM*30MM*6000MM - 2 PCS","price":28000,"at":630},
-                 {"type":"MCCB","needed":"10MM*40MM*6000MM","price":26000,"at":700},
+                 {"type":"MCCB","needed":"10MM*40MM*6000MM - 2 PCS","price":52000,"at":700},
                  {"type":"MCCB","needed":"10MM*40MM*6000MM - 2 PCS","price":52000,"at":800},
                  {"type":"MCCB","needed":"6MM*50MM*6000MM - 2 PCS","price":56000,"at":1000},
                  {"type":"MCCB","needed":"10MM*50MM*6000MM - 2 PCS","price":68000,"at":1250}
