@@ -38,7 +38,7 @@ const ECB_BOX_DIMENSIONS = [
   { type: "MCCB", frame: 250, width_2_pole: 300, width_3_pole: 350, three_piece_length: 500, depth: 150 },
   { type: "MCCB", frame: 400, width_2_pole: 600, width_3_pole: 600, three_piece_length: 800, depth: 200 },
   { type: "MCCB", frame: 630, width_2_pole: 600, width_3_pole: 600, three_piece_length: 800, depth: 250 },
-  { type: "MCCB", frame: 800, width_2_pole: 600, width_3_pole: 600, three_piece_length: 800, depth: 300 },
+  { type: "MCCB", frame: 800, width_2_pole: 600, width_3_pole: 600, three_piece_length: 1200, depth: 300 },
   { type: "MCCB", frame: 1250, width_2_pole: 800, width_3_pole: 800, three_piece_length: 1600, depth: 400 },
   { type: "MCCB", frame: 1600, width_2_pole: 1000, width_3_pole: 1000, three_piece_length: 1800, depth: 500 },
 ];
@@ -48,7 +48,7 @@ const ATS_BOX_DIMENSIONS = [
   { type: "MCCB", frame: 125, width_2_pole: 500, width_3_pole: 500, length: 600, depth: 250 },
   { type: "MCCB", frame: 250, width_2_pole: 550, width_3_pole: 550, length: 700, depth: 250 },
   { type: "MCCB", frame: 400, width_2_pole: 700, width_3_pole: 700, length: 900, depth: 300 },
-  { type: "MCCB", frame: 630, width_2_pole: 800, width_3_pole: 800, length: 1000, depth: 300 },
+  { type: "MCCB", frame: 630, width_2_pole: 800, width_3_pole: 800, length: 1200, depth: 300 },
   { type: "MCCB", frame: 800, width_2_pole: 800, width_3_pole: 800, length: 1200, depth: 300 },
   { type: "MCCB", frame: 1250, width_2_pole: 1000, width_3_pole: 1000, length: 1500, depth: 400 },
   { type: "MCCB", frame: 1600, width_2_pole: 1200, width_3_pole: 1200, length: 1800, depth: 500 },
@@ -59,8 +59,8 @@ const MTS_BOX_DIMENSIONS = [
   { type: "MCCB", frame: 125, width_2_pole: 400, width_3_pole: 400, length: 500, depth: 200 },
   { type: "MCCB", frame: 250, width_2_pole: 500, width_3_pole: 500, length: 600, depth: 200 },
   { type: "MCCB", frame: 400, width_2_pole: 600, width_3_pole: 600, length: 800, depth: 250 },
-  { type: "MCCB", frame: 630, width_2_pole: 700, width_3_pole: 700, length: 900, depth: 250 },
-  { type: "MCCB", frame: 800, width_2_pole: 800, width_3_pole: 800, length: 1000, depth: 300 },
+  { type: "MCCB", frame: 630, width_2_pole: 700, width_3_pole: 700, length: 1200, depth: 250 },
+  { type: "MCCB", frame: 800, width_2_pole: 800, width_3_pole: 800, length: 1300, depth: 300 },
   { type: "MCCB", frame: 1250, width_2_pole: 1000, width_3_pole: 1000, length: 1300, depth: 350 },
   { type: "MCCB", frame: 1600, width_2_pole: 1200, width_3_pole: 1200, length: 1500, depth: 400 },
 ];
